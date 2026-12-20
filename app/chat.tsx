@@ -13,10 +13,10 @@ import { ChatInput } from '../src/components/chat/ChatInput';
 import { FoodDialog } from '../src/components/FoodDialog';
 import { LocationNotice } from '../src/components/LocationNotice';
 import { LimitReachedError, sendChatAction, sendChatMessage } from '../src/services/geminiService';
-import { addMealToDailyLog, markSlotSkipped } from '../src/services/dailyLogService';
+import { addMealToDailyLog, logPlanOption, markSlotsSkipped } from '../src/services/dailyLogService';
 import { saveMealToHealthKit } from '../src/services/healthKitService';
 import { refreshAutoLocation } from '../src/services/locationProfileService';
-import { chatView, isPendingSaved, type PendingTurn, unconfirmedMeal } from '../src/lib/chat';
+import { chatView, isPendingSaved, type PendingTurn, planOptionsForSlot, unconfirmedMeal } from '../src/lib/chat';
 import { daySlotStatuses } from '../src/lib/mealSlots';
 import { MissedMealPrompt } from '../src/components/chat/MissedMealPrompt';
 import { chatRemainingLabel, limitReachedMessage } from '../src/lib/limits';
@@ -165,8 +165,13 @@ export default function ChatScreen() {
         {missedMeal && user ? (
           <MissedMealPrompt
             meal={missedMeal}
-            onAte={() => send(missedMeal.ateMessage, 'ate_missed')}
-            onSkipped={() => markSlotSkipped(user.uid, today, missedMeal.slot)}
+            options={planOptionsForSlot(profile?.nutritionalPlan, missedMeal.slot)}
+            onLogOption={async (option) => {
+              await logPlanOption(user.uid, today, missedMeal.slot, option);
+              saveMealToHealthKit(option.title, option.macros).catch((err) => console.warn('[HealthKit] Error syncing the plan meal:', err));
+            }}
+            onOther={() => send(missedMeal.ateMessage, 'ate_missed')}
+            onSkipped={() => markSlotsSkipped(user.uid, today, [missedMeal.slot])}
           />
         ) : null}
       </>

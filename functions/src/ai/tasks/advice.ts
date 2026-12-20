@@ -20,7 +20,7 @@ Escribe un consejo sumamente corto, de máximo 2 frases, sobre la PRÓXIMA comid
 2. Si hay plan para esa comida, recomienda UNA de sus opciones y, si le hace falta, UN complemento o UNA reducción de los que vienen debajo de ella. Di las cantidades tal como vienen.
 3. Usa solo las cantidades del contexto: no sumes ni recalcules nada.
 4. Si la comida está marcada como ligera, recomienda algo ligero con proteína y verduras. Nunca que se la salte.
-5. Si una comida anterior quedó SIN CONFIRMAR, no asumas que no la comió ni compenses por ella: si importa, pregúntale en pocas palabras (tiene botones para contestar).
+5. Si una comida anterior quedó SIN CONFIRMAR, no asumas que no la comió ni compenses por ella, y no le preguntes por ella: la app se lo pregunta con botones justo debajo del consejo. Tú enfócate en la próxima comida.
 6. Si no quedan comidas pendientes, cierra el día con algo breve (hidratación, descanso) sin recomendar más comida.
 7. Habla de nutrición, alimentos y energía. No menciones peso, grasa corporal ni masa muscular.
 8. Si una comida se saltó y hay que compensar, recomienda solo lo que viene en el contexto: nunca que recupere todo el día en una comida.
