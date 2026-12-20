@@ -47,19 +47,21 @@ export interface EndpointContext {
 
 /**
  * An HTTP POST endpoint that requires a Firebase ID token, with access to `secrets` (in process.env).
- * Any error the handler throws becomes a 500 with `errorMessage`.
+ * Any error the handler throws becomes a 500 with `errorMessage`. `timeoutSeconds` defaults to Firebase's 60.
  */
 export const authedEndpoint = (
   name: string,
   errorMessage: string,
   secrets: string[],
-  handler: (ctx: EndpointContext) => Promise<void>
+  handler: (ctx: EndpointContext) => Promise<void>,
+  options: { timeoutSeconds?: number } = {}
 ) =>
   onRequest(
     {
       cors: true,
       minInstances: 0,
       secrets,
+      ...options,
     },
     async (req, res) => {
       const uid = await verifyAuthToken(req, res);
@@ -75,5 +77,9 @@ export const authedEndpoint = (
   );
 
 /** An authenticated endpoint with access to the Gemini key */
-export const aiEndpoint = (name: string, errorMessage: string, handler: (ctx: EndpointContext) => Promise<void>) =>
-  authedEndpoint(name, errorMessage, ["GEMINI_API_KEY"], handler);
+export const aiEndpoint = (
+  name: string,
+  errorMessage: string,
+  handler: (ctx: EndpointContext) => Promise<void>,
+  options: { timeoutSeconds?: number } = {}
+) => authedEndpoint(name, errorMessage, ["GEMINI_API_KEY"], handler, options);

@@ -143,6 +143,13 @@ service cloud.firestore {
         allow read: if isOwner(userId);
         allow write: if false;
       }
+
+      // Chat sessions with Pive. The owner reads them (the chat screen listens to today's); only the Functions write
+      // them: Pive's replies and the proposals must not be editable from the app.
+      match /coachSessions/{sessionId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
     }
 
     // Default deny
