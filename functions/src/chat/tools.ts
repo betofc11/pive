@@ -11,8 +11,8 @@ import { dateKeyToUtcMs, isDateKey, isoToLocalClock, weekdayLabel } from "../sha
 import { type IngredientWithMacros, mealMacrosFromIngredients, rescaleIngredient } from "../shared/ingredients";
 import { isMacros, type Macros, roundMacros, scaleMacros } from "../shared/macros";
 import { COMPLEMENTS } from "../shared/meals/complements";
-import type { PlanLike } from "../shared/meals/plan";
-import { foodTokens, type PlanOptionFit } from "../shared/meals/planFit";
+import { optionMacros, type PlanLike, planCategoriesForSlot } from "../shared/meals/plan";
+import { buildMealFromFit, choosePlanFit, foodTokens, type PlanOptionFit } from "../shared/meals/planFit";
 import { isMealSlot, isPlannedSlot, MEAL_SLOT_LABELS, MEAL_SLOTS, type MealSlot, PLANNED_SLOTS, suggestMealSlot } from "../shared/meals/slots";
 import type { CoachMemory } from "../shared/memory/memory";
 
@@ -283,7 +283,7 @@ const estimateMeal: ChatTool = {
 
 const proposeMealLog: ChatTool = {
   description:
-    "Deja lista una comida para que el usuario la registre con un botón. Solo con ingredientes y cantidades que salieron de estimateMeal, de su plan o de los complementos y reducciones: los macros los calcula el código. No registra nada.",
+    "Deja lista una comida que no es una opción de su plan para que el usuario la registre con un botón: lo que estimaste con estimateMeal, o una combinación de alimentos de su plan o de los complementos. Solo con esos ingredientes y cantidades: los macros los calcula el código. Para una opción de su plan, usa proposePlanOption. No registra nada.",
   parameters: {
     type: "object",
     properties: {
@@ -334,6 +334,80 @@ const proposeMealLog: ChatTool = {
     const proposal: MealProposal = { id: ctx.newId(), slot: args.slot, name, macros: roundMacros(macros), ingredients, status: "pending" };
     state.proposals.push(proposal);
     return `Propuesta lista: ${name} · ${formatMacrosShort(proposal.macros)} · ${slotLabel(args.slot)}. El usuario la registra con el botón: no digas que ya quedó registrada.`;
+  },
+};
+
+/** An ingredient as a proposal keeps it: only defined fields (Firestore refuses undefined) */
+const proposalIngredient = (i: IngredientWithMacros): IngredientWithMacros => ({
+  name: String(i.name ?? "").trim(),
+  quantity: typeof i.quantity === "number" ? i.quantity : 0,
+  unit: String(i.unit ?? ""),
+  ...(isMacros(i.macros) ? { macros: roundMacros(i.macros) } : {}),
+});
+
+/** A whole number from the model, or undefined if it sent none (null counts as none) */
+const optionalNumber = (value: unknown, field: string): number | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) throw new Error(`${field} debe ser un número entero desde 1`);
+  return value;
+};
+
+const proposePlanOption: ChatTool = {
+  description:
+    "Deja lista una opción de su plan para que el usuario la registre con un botón, con el complemento o la reducción que recomiendas. Usa los números tal como vienen en el contexto o en getPlanOptions: el código arma la comida y calcula los macros. No registra nada.",
+  parameters: {
+    type: "object",
+    properties: {
+      slot: { type: "string", enum: [...PLANNED_SLOTS], description: "El tiempo de comida" },
+      option: { type: "integer", description: "El número de la opción en su plan (Opción 3 → 3)" },
+      complement: { type: "integer", description: "El número del complemento de esa opción que recomiendas, si le agregas uno" },
+      reduction: { type: "integer", description: "El número de la reducción de esa opción que recomiendas, si reduces una porción" },
+    },
+    required: ["slot", "option"],
+  },
+  run(args, ctx, state) {
+    if (state.proposals.length >= TOOL_LIMITS.proposals) throw new Error(`Ya hay ${TOOL_LIMITS.proposals} propuestas en este mensaje`);
+    if (!isPlannedSlot(args.slot)) throw new Error(`slot debe ser uno de: ${PLANNED_SLOTS.join(", ")}`);
+    const slot = args.slot;
+    const optionNumber = optionalNumber(args.option, "option");
+    if (optionNumber === undefined) throw new Error("Falta option");
+    const complementNumber = optionalNumber(args.complement, "complement");
+    const reductionNumber = optionalNumber(args.reduction, "reduction");
+
+    const day = currentDay(ctx, state);
+    const { fits, options } = day
+      ? planFitsForSlot(day, slot, ctx.memory)
+      : { fits: null, options: planCategoriesForSlot(ctx.profile?.nutritionalPlan as PlanLike | undefined, slot)[0]?.category.options ?? [] };
+    const label = MEAL_SLOT_LABELS[slot].toLowerCase();
+    if (options.length === 0) throw new Error(`Su plan no tiene opciones para ${label}: usa proposeMealLog`);
+    const option = options[optionNumber - 1];
+    if (!option) throw new Error(`Su plan tiene ${options.length} opciones para ${label}: la opción ${optionNumber} no existe`);
+
+    // The adjustment has to be one the context offered for this option: the card must match what the reply says
+    const choice = choosePlanFit(fits, { option: optionNumber, complement: complementNumber, reduction: reductionNumber });
+    if (complementNumber !== undefined && choice?.complementIndex == null) {
+      throw new Error(`La opción ${optionNumber} no tiene el complemento ${complementNumber}: usa uno de los que vienen debajo de ella, o ninguno`);
+    }
+    if (reductionNumber !== undefined && choice?.reductionIndex == null) {
+      throw new Error(`La opción ${optionNumber} no tiene la reducción ${reductionNumber}: usa una de las que vienen debajo de ella, o ninguna`);
+    }
+
+    const meal = choice
+      ? buildMealFromFit(choice.fit, option, choice, slot)
+      : { name: option.title, ingredients: option.ingredients ?? [], macros: optionMacros(option), slot };
+    if (!meal.macros || !isMacros(meal.macros)) throw new Error("Esa opción no tiene macros: proponla con proposeMealLog y sus ingredientes");
+
+    const proposal: MealProposal = {
+      id: ctx.newId(),
+      slot,
+      name: meal.name.trim().slice(0, 80) || option.title,
+      macros: roundMacros(meal.macros),
+      ingredients: meal.ingredients.map(proposalIngredient),
+      status: "pending",
+    };
+    state.proposals.push(proposal);
+    const parts = proposal.ingredients.map((i) => `${i.name} ${i.quantity} ${i.unit}`.trim()).join(" + ");
+    return `Propuesta lista: ${proposal.name} (${parts}) · ${formatMacrosShort(proposal.macros)} · ${slotLabel(slot)}. El usuario la registra con el botón: no digas que ya quedó registrada.`;
   },
 };
 
@@ -397,7 +471,7 @@ const getTraining: ChatTool = {
   },
 };
 
-const TOOLS: Record<string, ChatTool> = { getDaySummary, getPlanOptions, estimateMeal, proposeMealLog, getTraining };
+const TOOLS: Record<string, ChatTool> = { getDaySummary, getPlanOptions, estimateMeal, proposePlanOption, proposeMealLog, getTraining };
 
 /** For Gemini's config: tools: [{ functionDeclarations: CHAT_TOOL_DECLARATIONS }] */
 export const CHAT_TOOL_DECLARATIONS = Object.entries(TOOLS).map(([name, tool]) => ({

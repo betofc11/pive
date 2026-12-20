@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { FunctionCallingConfigMode, ThinkingLevel } from "@google/genai";
+import * as logger from "firebase-functions/logger";
 import { aiEndpoint } from "../http";
 import { db } from "../firestore";
 import { recordUsage } from "../usage";
@@ -135,7 +136,7 @@ export const chatPive = aiEndpoint(
       },
     });
 
-    const { text } = await runToolLoop({
+    const loop = await runToolLoop({
       contents: buildChatContents({ context, summary: session.summary, history: historyForModel(session), message, quickAction }),
       execute: tools.execute,
       generate: async (contents, allowTools) => {
@@ -151,13 +152,25 @@ export const chatPive = aiEndpoint(
           },
         });
         await recordUsage(uid, "chat", response.usageMetadata, model, localDate);
-        const parts = response.candidates?.[0]?.content?.parts ?? [];
+        const candidate = response.candidates?.[0];
+        const parts = candidate?.content?.parts ?? [];
         return {
           text: parts.map((p) => (p.text && !p.thought ? p.text : "")).join(""),
           functionCalls: response.functionCalls ?? [],
-          content: response.candidates?.[0]?.content,
+          content: candidate?.content,
+          finishReason: candidate?.finishReason,
         };
       },
+    });
+    // What the model did, without the conversation: enough to tell why a reply came without its card
+    logger.info("chatPive turn", {
+      model,
+      quickAction: quickAction ?? null,
+      calls: loop.calls,
+      finishReasons: loop.finishReasons,
+      toolCalls: loop.toolCalls,
+      toolErrors: loop.toolErrors,
+      proposals: tools.state.proposals.length,
     });
 
     // 5. Save the turn. Append-only, in a transaction: a message sent meanwhile from another device isn't lost
@@ -166,7 +179,7 @@ export const chatPive = aiEndpoint(
     const reply: ChatMessage = {
       id: randomUUID(),
       role: "assistant",
-      text: cleanReply(text),
+      text: cleanReply(loop.text),
       createdAt: Date.now(),
       ...(proposals.length > 0 ? { proposalIds: proposals.map((p) => p.id) } : {}),
     };
