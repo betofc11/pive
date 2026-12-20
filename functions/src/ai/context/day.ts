@@ -151,7 +151,7 @@ export function formatDayContext(input: {
   const unconfirmed = statuses.slots.filter((s) => s.state === "missed").map((s) => MEAL_SLOT_LABELS[s.slot].toLowerCase());
   if (unconfirmed.length > 0) {
     lines.push(
-      `SIN CONFIRMAR: ${unconfirmed.join(", ")}. No sabes si lo comió y no lo registró, o si no lo comió: no compenses nada por eso. Si importa para responder, pregúntale en pocas palabras; puede contestar con los botones de la app.`,
+      `SIN CONFIRMAR: ${unconfirmed.join(", ")}. No sabes si lo comió y no lo registró, o si no lo comió: no compenses nada por eso. La app ya le pregunta con botones si lo comió.`,
     );
   }
   const { remaining } = statuses;

@@ -7,7 +7,7 @@ import { signInAnonymously, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, terminate } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { Meal } from '../types';
-import { addMealToDailyLog, markSlotSkipped, removeMealFromDailyLog, updateMealInDailyLog } from './dailyLogService';
+import { addMealToDailyLog, logPlanOption, markSlotsSkipped, removeMealFromDailyLog, updateMealInDailyLog } from './dailyLogService';
 
 // jest.mock factories can't use imports
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -214,7 +214,7 @@ describe('firestore.rules', () => {
   });
 });
 
-describe('markSlotSkipped', () => {
+describe('markSlotsSkipped', () => {
   // The test above leaves another user signed in: write as whoever is signed in now
   beforeAll(() => {
     uid = auth.currentUser!.uid;
@@ -222,7 +222,7 @@ describe('markSlotSkipped', () => {
 
   it('creates the day with the slot skipped and nothing eaten', async () => {
     const date = nextDate();
-    await markSlotSkipped(uid, date, 'breakfast');
+    await markSlotsSkipped(uid, date, ['breakfast']);
     expect(await readLog(date)).toMatchObject({ id: date, userId: uid, meals: [], skippedSlots: ['breakfast'], macros: { calories: 0, protein: 0, carbs: 0, fats: 0 } });
   });
 
@@ -230,13 +230,28 @@ describe('markSlotSkipped', () => {
     const date = nextDate();
     await addMealToDailyLog(uid, date, meal('a', 350));
     await setDoc(doc(db, `users/${uid}/dailyLogs`, date), { aiAdviceUpdatedAt: Date.now() }, { merge: true });
-    await markSlotSkipped(uid, date, 'breakfast');
-    await markSlotSkipped(uid, date, 'lunch');
-    await markSlotSkipped(uid, date, 'breakfast');
+    await markSlotsSkipped(uid, date, ['breakfast']);
+    await markSlotsSkipped(uid, date, ['lunch', 'breakfast', 'afternoon_snack']);
+    await markSlotsSkipped(uid, date, ['breakfast']);
 
     const log = await readLog(date);
-    expect(log.skippedSlots).toEqual(['breakfast', 'lunch']);
+    expect(log.skippedSlots).toEqual(['breakfast', 'lunch', 'afternoon_snack']);
     expect(log.meals).toEqual([meal('a', 350)]);
     expect(log.aiAdviceUpdatedAt).toBe(0);
+  });
+});
+
+describe('logPlanOption', () => {
+  beforeAll(() => {
+    uid = auth.currentUser!.uid;
+  });
+
+  it('logs the option as it is, in its slot, and adds it to the day', async () => {
+    const date = nextDate();
+    await logPlanOption(uid, date, 'breakfast', { title: 'Gallo pinto con huevo', macros: { calories: 420, protein: 22, carbs: 50, fats: 14 } });
+    const log = await readLog(date);
+    expect(log.meals).toHaveLength(1);
+    expect(log.meals[0]).toMatchObject({ name: 'Gallo pinto con huevo', slot: 'breakfast', slotSource: 'plan', macros: { calories: 420, protein: 22 } });
+    expect(log.macros).toMatchObject({ calories: 420, protein: 22, carbs: 50, fats: 14 });
   });
 });

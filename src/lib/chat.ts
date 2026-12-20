@@ -4,6 +4,7 @@ import type { ChatMessage, ChatQuickAction, ChatResponse, CoachSession, MealProp
 import type { SlotStatus } from '../../functions/src/shared/meals/budget';
 import type { Macros } from '../../functions/src/shared/macros';
 import type { PlannedSlot } from '../../functions/src/shared/meals/slots';
+import { optionMacros, planCategoriesForSlot, type PlanLike } from '../../functions/src/shared/meals/plan';
 
 export interface ChatShortcut {
   id: ChatQuickAction;
@@ -144,16 +145,43 @@ export interface UnconfirmedMeal {
   slot: PlannedSlot;
   /** "¿Desayunaste?" */
   question: string;
-  /** What "Sí, lo comí" sends to the chat */
+  /** What "Otra cosa" sends to the chat */
   ateMessage: string;
+  /** Slots still to confirm, this one included */
+  remaining: number;
 }
 
 /**
- * The latest slot whose time passed with nothing logged and no answer yet (`missed`): Pive asks about it instead
- * of assuming it wasn't eaten. Null if there's none.
+ * The next slot to confirm: its time passed with nothing logged and no answer yet (`missed`). Pive asks instead of
+ * assuming it wasn't eaten. Null if there's none.
+ *
+ * The app asks one at a time, like a queue: once answered, the next comes in. In the order of the day, so a day with
+ * nothing logged reads as it went (desayuno, then almuerzo…).
  */
 export function unconfirmedMeal(statuses: { slots: SlotStatus[] } | null | undefined): UnconfirmedMeal | null {
   const missed = (statuses?.slots ?? []).filter((s) => s.state === 'missed');
-  const latest = missed[missed.length - 1];
-  return latest ? { slot: latest.slot, question: ATE_QUESTION[latest.slot], ateMessage: ATE_MESSAGE[latest.slot] } : null;
+  const first = missed[0];
+  return first
+    ? { slot: first.slot, question: ATE_QUESTION[first.slot], ateMessage: ATE_MESSAGE[first.slot], remaining: missed.length }
+    : null;
+}
+
+export interface LoggableOption {
+  /** Its number in the plan ("Opción 2") */
+  number: number;
+  title: string;
+  macros: Macros;
+}
+
+/**
+ * The plan options of a slot that can be logged with one tap ("Sí, lo comí" → "Opción 2"): those of its main
+ * category with macros, with their number in the plan. Empty without a plan for the slot.
+ */
+export function planOptionsForSlot(plan: PlanLike | null | undefined, slot: PlannedSlot): LoggableOption[] {
+  const main = planCategoriesForSlot(plan, slot)[0];
+  if (!main) return [];
+  return (main.category.options ?? []).flatMap((option, i) => {
+    const macros = optionMacros(option);
+    return macros ? [{ number: i + 1, title: option.title, macros }] : [];
+  });
 }
