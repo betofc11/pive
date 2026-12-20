@@ -1,29 +1,64 @@
 import type { CoachMemory, MemoryFact } from '../../shared/memory/memory';
 import { PIVE_CORE } from '../prompts/core';
 import { TRAINING_RULES } from '../prompts/training';
-import { bestRecordLines, buildRoutinePrompt, normalizeRoutine, ROUTINE_INSTRUCTION, routineMemoryLines, validateRoutineRequest } from './routine';
+import { bestRecordLines, runVolumeFromKm, buildRoutinePrompt, normalizeRoutine, ROUTINE_INSTRUCTION, routineMemoryLines, validateRoutineRequest } from './routine';
 
-const base = { goal: '10k', daysPerWeek: 4, minutesPerSession: 60, level: 'intermediate' };
+const base = { strengthGoal: 'muscle', runGoal: '10k', daysPerWeek: 4 };
 
 describe('validateRoutineRequest', () => {
   it('accepts the form and cleans its optional fields', () => {
-    expect(validateRoutineRequest({ ...base, currentRunKmPerWeek: 15.04, easyPace: '6:00', notes: '  rodilla   sensible ', localDate: '2026-12-20' })).toEqual({
+    expect(
+      validateRoutineRequest({
+        ...base,
+        gymMinutes: 75,
+        gymExperience: '1_3y',
+        runVolume: '10_25',
+        easyPace: '6:00',
+        notes: '  rodilla   sensible ',
+        localDate: '2026-12-20',
+      }),
+    ).toEqual({
       ok: true,
-      value: { goal: '10k', level: 'intermediate', daysPerWeek: 4, minutesPerSession: 60, currentRunKmPerWeek: 15, easyPace: '6:00/km', notes: 'rodilla sensible' },
+      value: { strengthGoal: 'muscle', runGoal: '10k', daysPerWeek: 4, gymMinutes: 75, gymExperience: '1_3y', runVolume: '10_25', easyPace: '6:00/km', notes: 'rodilla sensible' },
     });
     expect(validateRoutineRequest({ ...base, easyPace: '', notes: '' })).toEqual({ ok: true, value: base });
   });
 
+  it('takes a single goal, and drops the fields of the side that was not asked for', () => {
+    expect(validateRoutineRequest({ runGoal: 'half', daysPerWeek: 3, gymMinutes: 90, gymExperience: 'new', runVolume: 'none' })).toEqual({
+      ok: true,
+      value: { runGoal: 'half', daysPerWeek: 3, runVolume: 'none' },
+    });
+    expect(validateRoutineRequest({ strengthGoal: 'fat_loss', daysPerWeek: 3, gymMinutes: 45, runVolume: 'over_25', easyPace: '5:30' })).toEqual({
+      ok: true,
+      value: { strengthGoal: 'fat_loss', daysPerWeek: 3, gymMinutes: 45 },
+    });
+  });
+
+  it('reads the first form (an app not updated yet)', () => {
+    expect(validateRoutineRequest({ goal: 'mixed', daysPerWeek: 4, minutesPerSession: 60, level: 'beginner', currentRunKmPerWeek: 15 })).toEqual({
+      ok: true,
+      value: { strengthGoal: 'strength', runGoal: 'fitness', daysPerWeek: 4, gymMinutes: 60, gymExperience: 'new', runVolume: '10_25' },
+    });
+    expect(validateRoutineRequest({ goal: '5k', daysPerWeek: 3, minutesPerSession: 45, level: 'advanced', currentRunKmPerWeek: 0 })).toEqual({
+      ok: true,
+      value: { runGoal: '5k', daysPerWeek: 3, runVolume: 'none' },
+    });
+  });
+
   it.each([
-    [{ ...base, goal: 'marathon' }, /goal/],
-    [{ ...base, level: 'pro' }, /level/],
+    [{ daysPerWeek: 4 }, /strengthGoal or runGoal/],
+    [{ ...base, strengthGoal: 'bulk' }, /strengthGoal/],
+    [{ ...base, runGoal: 'ultra' }, /runGoal/],
     [{ ...base, daysPerWeek: 1 }, /daysPerWeek/],
     [{ ...base, daysPerWeek: 3.5 }, /daysPerWeek/],
-    [{ ...base, minutesPerSession: 300 }, /minutesPerSession/],
-    [{ ...base, currentRunKmPerWeek: -3 }, /currentRunKmPerWeek/],
+    [{ ...base, gymMinutes: 300 }, /gymMinutes/],
+    [{ ...base, gymExperience: 'pro' }, /gymExperience/],
+    [{ ...base, runVolume: 'mucho' }, /runVolume/],
     [{ ...base, easyPace: 'rápido' }, /easyPace/],
     [{ ...base, notes: 'x'.repeat(301) }, /notes/],
-    [null, /goal/],
+    [{ goal: 'marathon', daysPerWeek: 4 }, /strengthGoal or runGoal/],
+    [null, /strengthGoal or runGoal/],
   ])('rejects %p', (body, error) => {
     const result = validateRoutineRequest(body);
     expect(result.ok).toBe(false);
@@ -69,20 +104,35 @@ describe('the prompt', () => {
 
   it('writes the form, the notes, the memory and the records', () => {
     const prompt = buildRoutinePrompt({
-      request: { goal: '10k', daysPerWeek: 4, minutesPerSession: 60, level: 'intermediate', notes: 'Prefiero correr temprano' },
+      request: { strengthGoal: 'muscle', runGoal: '10k', daysPerWeek: 4, gymMinutes: 60, notes: 'Prefiero correr temprano' },
       memoryLines: ['- Lesión: Molestia en la rodilla derecha'],
       recordLines: [],
     });
-    expect(prompt).toContain('- Objetivo: Correr 10k');
-    expect(prompt).toContain('- Km que corre hoy por semana: no lo dijo');
+    expect(prompt).toContain('- Gimnasio, objetivo: Ganar músculo');
+    expect(prompt).toContain('- Gimnasio, minutos por sesión (máximo): 60');
+    expect(prompt).toContain('- Gimnasio, tiempo entrenando: no lo dijo');
+    expect(prompt).toContain('- Carrera, objetivo: Prepararse para un 10k');
+    expect(prompt).toContain('- Carrera, lo que corre hoy: no lo dijo');
     expect(prompt).toContain('NOTAS DEL USUARIO (sus palabras)\nPrefiero correr temprano');
     expect(prompt).toContain('- Lesión: Molestia en la rodilla derecha');
     expect(prompt).toContain('No tiene récords.');
   });
+
+  it('says which side was not asked for, and gives running no time', () => {
+    const prompt = buildRoutinePrompt({ request: { runGoal: 'half', daysPerWeek: 4, runVolume: '10_25' }, memoryLines: [], recordLines: [] });
+    expect(prompt).toContain('- Gimnasio: no lo pidió');
+    expect(prompt).toContain('- Carrera, lo que corre hoy: Entre 10 y 25 km por semana');
+    expect(prompt).not.toMatch(/minutos/);
+    expect(buildRoutinePrompt({ request: { strengthGoal: 'maintain', daysPerWeek: 3 }, memoryLines: [], recordLines: [] })).toContain('- Carrera: no la pidió');
+  });
+});
+
+it('runVolumeFromKm buckets the first form\'s km', () => {
+  expect([0, 0.5, 10, 10.5, 25, 40].map(runVolumeFromKm)).toEqual(['none', 'up_to_10', 'up_to_10', '10_25', '10_25', 'over_25']);
 });
 
 describe('normalizeRoutine', () => {
-  const request = { goal: '10k' as const, daysPerWeek: 2, minutesPerSession: 60, level: 'beginner' as const };
+  const request = { runGoal: '10k' as const, daysPerWeek: 2 };
 
   it('drops rest days, cuts to the days asked for and keeps only blocks', () => {
     const routine = normalizeRoutine(

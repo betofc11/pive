@@ -4,7 +4,8 @@ import { Theme } from '../theme';
 
 interface OptionChipsProps<T extends string | number> {
   options: readonly T[];
-  value: T;
+  /** null: none picked yet */
+  value: T | null;
   onChange: (value: T) => void;
   /** The chip's text; the value itself by default */
   label?: (value: T) => string;
@@ -13,7 +14,7 @@ interface OptionChipsProps<T extends string | number> {
   disabled?: boolean;
 }
 
-/** One chip per option, with one selected (like SlotChips, for any list of values). */
+/** One chip per option, with at most one selected (like SlotChips, for any list of values). */
 export function OptionChips<T extends string | number>({ options, value, onChange, label = String, accessibilityLabel, disabled }: OptionChipsProps<T>) {
   return (
     <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel}>

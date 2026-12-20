@@ -6,8 +6,8 @@
 // CHAT_TASK (ai/tasks/chat.ts) when to use it. `run` returns the text the model reads; throwing gives it the error.
 import { formatDayContext, formatMacrosShort, formatSlotPlan } from "../ai/context/day";
 import { buildDayState, type DayMeal, type DayState, describeIngredients, planFitsForSlot, withMeals } from "../ai/context/dayState";
-import { ROUTINE_GOALS, ROUTINE_LEVELS, type FoodAnalysis, type MealProposal, type RoutineSuggestion } from "../shared/api";
-import { GOAL_LABELS, parseRoutineSuggestion } from "../ai/tasks/routine";
+import { GYM_EXPERIENCES, RUN_GOALS, RUN_VOLUMES, STRENGTH_GOALS, type FoodAnalysis, type MealProposal, type RoutineSuggestion } from "../shared/api";
+import { parseRoutineSuggestion, RUN_GOAL_LABELS, STRENGTH_GOAL_LABELS } from "../ai/tasks/routine";
 import { dateKeyToUtcMs, isDateKey, isoToLocalClock, weekdayLabel } from "../shared/dates";
 import { type IngredientWithMacros, mealMacrosFromIngredients, rescaleIngredient } from "../shared/ingredients";
 import { isMacros, type Macros, roundMacros, scaleMacros } from "../shared/macros";
@@ -498,11 +498,12 @@ const openRoutineGenerator: ChatTool = {
   parameters: {
     type: "object",
     properties: {
-      goal: { type: "string", enum: [...ROUTINE_GOALS], description: "strength: fuerza; 5k, 10k, half (21k): carrera; mixed: híbrido" },
-      daysPerWeek: { type: "integer", description: "2 a 7" },
-      minutesPerSession: { type: "integer", description: "20 a 180" },
-      level: { type: "string", enum: [...ROUTINE_LEVELS] },
-      currentRunKmPerWeek: { type: "number", description: "Km que corre hoy por semana" },
+      strengthGoal: { type: "string", enum: [...STRENGTH_GOALS], description: "Lo que busca en el gimnasio: muscle (ganar músculo), strength (ganar fuerza), fat_loss (bajar grasa), maintain (mantenerse). Omítelo si no hace gimnasio" },
+      runGoal: { type: "string", enum: [...RUN_GOALS], description: "Lo que busca corriendo: start (empezar desde cero), fitness (condición, sin carrera), 5k, 10k, half (21k), marathon (42k). Una sola carrera. Omítelo si no corre" },
+      daysPerWeek: { type: "integer", description: "2 a 7, gimnasio y carrera juntos" },
+      gymMinutes: { type: "integer", description: "Minutos por sesión de gimnasio, 20 a 180 (solo con strengthGoal). La carrera no lleva tiempo" },
+      gymExperience: { type: "string", enum: [...GYM_EXPERIENCES], description: "Cuánto lleva en el gimnasio: new, under_1y, 1_3y, over_3y" },
+      runVolume: { type: "string", enum: [...RUN_VOLUMES], description: "Cuánto corre hoy por semana: none, up_to_10 (hasta 10 km), 10_25, over_25" },
       easyPace: { type: "string", description: "Su ritmo suave, como \"6:15/km\"" },
       notes: { type: "string", description: "Lo que el generador debe tener en cuenta, en pocas palabras (máximo 300 caracteres)" },
     },
@@ -511,9 +512,10 @@ const openRoutineGenerator: ChatTool = {
     const suggestion = parseRoutineSuggestion(args);
     state.routineSuggestion = suggestion;
     const parts = [
-      suggestion.goal ? `objetivo ${GOAL_LABELS[suggestion.goal]}` : "",
+      suggestion.strengthGoal ? `gimnasio: ${STRENGTH_GOAL_LABELS[suggestion.strengthGoal].toLowerCase()}` : "",
+      suggestion.runGoal ? `carrera: ${RUN_GOAL_LABELS[suggestion.runGoal].toLowerCase()}` : "",
       suggestion.daysPerWeek ? `${suggestion.daysPerWeek} días` : "",
-      suggestion.minutesPerSession ? `${suggestion.minutesPerSession} min por sesión` : "",
+      suggestion.gymMinutes ? `${suggestion.gymMinutes} min de gimnasio` : "",
     ].filter(Boolean);
     return `Generador listo${parts.length ? ` (${parts.join(", ")})` : ""}: la app le muestra el botón "Abrir el generador". Ahí revisa el formulario y genera la rutina; no digas que ya está hecha.`;
   },
