@@ -216,5 +216,5 @@ it("parseCoachSession keeps a reply's routine suggestion, cleaned", () => {
     localDate: '2026-12-20',
     messages: [{ id: 'a', role: 'assistant', text: 'Te dejé el generador listo', createdAt: 1, routineSuggestion: { goal: '10k', daysPerWeek: 4, level: 'pro' } }],
   });
-  expect(parsed?.messages[0].routineSuggestion).toEqual({ goal: '10k', daysPerWeek: 4 });
+  expect(parsed?.messages[0].routineSuggestion).toEqual({ runGoal: '10k', daysPerWeek: 4 });
 });

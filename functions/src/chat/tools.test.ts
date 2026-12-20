@@ -432,14 +432,42 @@ it("getTraining: the plan, today's and the last week's workouts, and the next da
 
 it('openRoutineGenerator keeps only the valid fields, and the last call wins', async () => {
   const { execute, state } = setup();
-  output(await execute('openRoutineGenerator', { goal: 'marathon', daysPerWeek: 4 }));
+  output(await execute('openRoutineGenerator', { runGoal: 'ultra', daysPerWeek: 4 }));
   expect(state.routineSuggestion).toEqual({ daysPerWeek: 4 });
 
   const text = output(
-    await execute('openRoutineGenerator', { goal: '10k', daysPerWeek: 9, minutesPerSession: 50, level: 'beginner', currentRunKmPerWeek: 12, easyPace: '6:30', notes: '  rodilla  ' }),
+    await execute('openRoutineGenerator', {
+      strengthGoal: 'muscle',
+      runGoal: '10k',
+      daysPerWeek: 9,
+      gymMinutes: 75,
+      gymExperience: 'under_1y',
+      runVolume: '10_25',
+      easyPace: '6:30',
+      notes: '  rodilla  ',
+    }),
   );
-  expect(state.routineSuggestion).toEqual({ goal: '10k', minutesPerSession: 50, level: 'beginner', currentRunKmPerWeek: 12, easyPace: '6:30/km', notes: 'rodilla' });
-  expect(text).toBe('Generador listo (objetivo Correr 10k, 50 min por sesión): la app le muestra el botón "Abrir el generador". Ahí revisa el formulario y genera la rutina; no digas que ya está hecha.');
+  expect(state.routineSuggestion).toEqual({
+    strengthGoal: 'muscle',
+    runGoal: '10k',
+    gymMinutes: 75,
+    gymExperience: 'under_1y',
+    runVolume: '10_25',
+    easyPace: '6:30/km',
+    notes: 'rodilla',
+  });
+  expect(text).toBe(
+    'Generador listo (gimnasio: ganar músculo, carrera: prepararse para un 10k, 75 min de gimnasio): la app le muestra el botón "Abrir el generador". Ahí revisa el formulario y genera la rutina; no digas que ya está hecha.',
+  );
+});
+
+it('openRoutineGenerator drops the gym fields without a gym goal, and reads the first form', async () => {
+  const { execute, state } = setup();
+  output(await execute('openRoutineGenerator', { runGoal: 'half', gymMinutes: 60, gymExperience: 'new', runVolume: 'up_to_10' }));
+  expect(state.routineSuggestion).toEqual({ runGoal: 'half', runVolume: 'up_to_10' });
+
+  output(await execute('openRoutineGenerator', { goal: 'mixed', level: 'beginner', minutesPerSession: 45, currentRunKmPerWeek: 12 }));
+  expect(state.routineSuggestion).toEqual({ strengthGoal: 'strength', runGoal: 'fitness', gymExperience: 'new', gymMinutes: 45, runVolume: '10_25' });
 });
 
 describe('execute', () => {

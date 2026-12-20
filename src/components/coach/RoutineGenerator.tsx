@@ -10,15 +10,22 @@ import { saveWorkoutPlan } from '../../services/workoutService';
 import { limitReachedMessage } from '../../lib/limits';
 import { getLocalDateString } from '../../lib/utils';
 import {
+  GYM_EXPERIENCE_LABELS,
+  GYM_EXPERIENCES,
+  GYM_MINUTE_OPTIONS,
   ROUTINE_DAY_OPTIONS,
-  ROUTINE_GOAL_LABELS,
-  ROUTINE_LEVEL_LABELS,
-  ROUTINE_MINUTE_OPTIONS,
   ROUTINE_NOTES_MAX,
   routineRequestFromForm,
+  RUN_GOAL_CHOICE_LABELS,
+  RUN_GOAL_OPTIONS,
+  RUN_VOLUME_LABELS,
+  RUN_VOLUMES,
+  STRENGTH_GOAL_CHOICE_LABELS,
+  STRENGTH_GOAL_OPTIONS,
+  visibleRoutineFields,
   type RoutineForm,
 } from '../../lib/routineForm';
-import { ROUTINE_GOALS, ROUTINE_LEVELS, type RoutineResponse } from '../../../functions/src/shared/api';
+import type { RoutineResponse } from '../../../functions/src/shared/api';
 
 interface RoutineGeneratorProps {
   uid: string;
@@ -38,6 +45,7 @@ export function RoutineGenerator({ uid, initialForm, hasPlan, onClose, onSaved }
   const [error, setError] = useState<string | null>(null);
 
   const update = <K extends keyof RoutineForm>(key: K, value: RoutineForm[K]) => setForm((prev) => ({ ...prev, [key]: value }));
+  const visible = visibleRoutineFields(form);
 
   const handleGenerate = async () => {
     const parsed = routineRequestFromForm(form);
@@ -144,63 +152,97 @@ export function RoutineGenerator({ uid, initialForm, hasPlan, onClose, onSaved }
         <Text style={styles.title}>Generar rutina</Text>
       </View>
       <Text style={styles.rationale}>
-        Pive arma una semana de fuerza, carrera y movilidad. También usa tus récords y lo que sabe de ti (lesiones, horario y equipo).
+        Cuéntale a Pive qué buscas. Si escoges gimnasio y correr, arma una semana con los dos. También usa tus récords y lo que sabe de ti (lesiones, horario y equipo).
       </Text>
 
-      <View style={styles.field}>
-        <Text style={styles.label}>Objetivo</Text>
-        <OptionChips options={ROUTINE_GOALS} value={form.goal} onChange={(v) => update('goal', v)} label={(v) => ROUTINE_GOAL_LABELS[v]} accessibilityLabel="Objetivo" disabled={loading} />
-      </View>
-
-      <View style={styles.field}>
-        <Text style={styles.label}>Días por semana</Text>
-        <OptionChips options={ROUTINE_DAY_OPTIONS} value={form.daysPerWeek as (typeof ROUTINE_DAY_OPTIONS)[number]} onChange={(v) => update('daysPerWeek', v)} accessibilityLabel="Días por semana" disabled={loading} />
-      </View>
-
-      <View style={styles.field}>
-        <Text style={styles.label}>Minutos por sesión</Text>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>En el gimnasio, ¿qué buscas?</Text>
         <OptionChips
-          options={ROUTINE_MINUTE_OPTIONS}
-          value={form.minutesPerSession as (typeof ROUTINE_MINUTE_OPTIONS)[number]}
-          onChange={(v) => update('minutesPerSession', v)}
-          label={(v) => `${v} min`}
-          accessibilityLabel="Minutos por sesión"
+          options={STRENGTH_GOAL_OPTIONS}
+          value={form.strengthGoal}
+          onChange={(v) => update('strengthGoal', v)}
+          label={(v) => STRENGTH_GOAL_CHOICE_LABELS[v]}
+          accessibilityLabel="Qué buscas en el gimnasio"
           disabled={loading}
         />
+        {visible.gym && (
+          <>
+            <View style={styles.field}>
+              <Text style={styles.label}>¿Cuánto llevas entrenando?</Text>
+              <OptionChips
+                options={GYM_EXPERIENCES}
+                value={form.gymExperience}
+                onChange={(v) => update('gymExperience', v)}
+                label={(v) => GYM_EXPERIENCE_LABELS[v]}
+                accessibilityLabel="Cuánto llevas entrenando en el gimnasio"
+                disabled={loading}
+              />
+            </View>
+            <View style={styles.field}>
+              <Text style={styles.label}>Tiempo por sesión de gimnasio</Text>
+              <OptionChips
+                options={GYM_MINUTE_OPTIONS}
+                value={form.gymMinutes as (typeof GYM_MINUTE_OPTIONS)[number]}
+                onChange={(v) => update('gymMinutes', v)}
+                label={(v) => `${v} min`}
+                accessibilityLabel="Tiempo por sesión de gimnasio"
+                disabled={loading}
+              />
+            </View>
+          </>
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Corriendo, ¿qué buscas?</Text>
+        <OptionChips
+          options={RUN_GOAL_OPTIONS}
+          value={form.runGoal}
+          onChange={(v) => update('runGoal', v)}
+          label={(v) => RUN_GOAL_CHOICE_LABELS[v]}
+          accessibilityLabel="Qué buscas corriendo"
+          disabled={loading}
+        />
+        {visible.run && (
+          <View style={styles.field}>
+            <Text style={styles.label}>¿Cuánto corres hoy por semana?</Text>
+            <OptionChips
+              options={RUN_VOLUMES}
+              value={form.runVolume}
+              onChange={(v) => update('runVolume', v)}
+              label={(v) => RUN_VOLUME_LABELS[v]}
+              accessibilityLabel="Cuánto corres hoy por semana"
+              disabled={loading}
+            />
+          </View>
+        )}
+        {visible.easyPace && (
+          <View style={styles.field}>
+            <Text style={styles.label}>Tu ritmo suave (opcional, min/km)</Text>
+            <TextInput
+              style={styles.input}
+              value={form.easyPace}
+              onChangeText={(v) => update('easyPace', v)}
+              placeholder="Ej. 6:15"
+              placeholderTextColor={Theme.colors.onSurfaceVariant}
+              keyboardType="numbers-and-punctuation"
+              editable={!loading}
+              accessibilityLabel="Ritmo suave en minutos por kilómetro"
+            />
+          </View>
+        )}
       </View>
 
       <View style={styles.field}>
-        <Text style={styles.label}>Nivel</Text>
-        <OptionChips options={ROUTINE_LEVELS} value={form.level} onChange={(v) => update('level', v)} label={(v) => ROUTINE_LEVEL_LABELS[v]} accessibilityLabel="Nivel" disabled={loading} />
-      </View>
-
-      <View style={styles.inputsRow}>
-        <View style={[styles.field, styles.flex]}>
-          <Text style={styles.label}>Km por semana hoy</Text>
-          <TextInput
-            style={styles.input}
-            value={form.runKm}
-            onChangeText={(v) => update('runKm', v)}
-            placeholder="Ej. 15"
-            placeholderTextColor={Theme.colors.onSurfaceVariant}
-            keyboardType="decimal-pad"
-            editable={!loading}
-            accessibilityLabel="Kilómetros que corres por semana"
-          />
-        </View>
-        <View style={[styles.field, styles.flex]}>
-          <Text style={styles.label}>Ritmo suave (min/km)</Text>
-          <TextInput
-            style={styles.input}
-            value={form.easyPace}
-            onChangeText={(v) => update('easyPace', v)}
-            placeholder="Ej. 6:15"
-            placeholderTextColor={Theme.colors.onSurfaceVariant}
-            keyboardType="numbers-and-punctuation"
-            editable={!loading}
-            accessibilityLabel="Ritmo suave en minutos por kilómetro"
-          />
-        </View>
+        <Text style={styles.label}>Días que puedes entrenar por semana</Text>
+        <OptionChips
+          options={ROUTINE_DAY_OPTIONS}
+          value={form.daysPerWeek as (typeof ROUTINE_DAY_OPTIONS)[number]}
+          onChange={(v) => update('daysPerWeek', v)}
+          accessibilityLabel="Días que puedes entrenar por semana"
+          disabled={loading}
+        />
+        {visible.gym && visible.run && <Text style={styles.hint}>Pive los reparte entre el gimnasio y correr.</Text>}
       </View>
 
       <View style={styles.field}>
@@ -276,14 +318,26 @@ const styles = StyleSheet.create({
   field: {
     gap: 8,
   },
+  section: {
+    gap: 12,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: Theme.colors.border,
+  },
+  sectionTitle: {
+    fontFamily: Theme.fonts.bodyBold,
+    fontSize: 15,
+    color: Theme.colors.onSurface,
+  },
+  hint: {
+    fontFamily: Theme.fonts.body,
+    fontSize: 12,
+    color: Theme.colors.onSurfaceVariant,
+  },
   label: {
     fontFamily: Theme.fonts.label,
     fontSize: 13,
     color: Theme.colors.onSurfaceVariant,
-  },
-  inputsRow: {
-    flexDirection: 'row',
-    gap: 12,
   },
   flex: {
     flex: 1,

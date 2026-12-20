@@ -119,20 +119,34 @@ export interface WorkoutPlanAnalysis {
   days: WorkoutPlanDay[];
 }
 
-export const ROUTINE_GOALS = ['strength', '5k', '10k', 'half', 'mixed'] as const;
-export type RoutineGoal = (typeof ROUTINE_GOALS)[number];
-export const ROUTINE_LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
-export type RoutineLevel = (typeof ROUTINE_LEVELS)[number];
+/** The gym side of the routine's goal; none means no gym */
+export const STRENGTH_GOALS = ['muscle', 'strength', 'fat_loss', 'maintain'] as const;
+export type StrengthGoal = (typeof STRENGTH_GOALS)[number];
+/** The running side of the routine's goal; none means no running. One race at a time */
+export const RUN_GOALS = ['start', 'fitness', '5k', '10k', 'half', 'marathon'] as const;
+export type RunGoal = (typeof RUN_GOALS)[number];
+/** How long they've been training at the gym: facts instead of a level they'd have to judge */
+export const GYM_EXPERIENCES = ['new', 'under_1y', '1_3y', 'over_3y'] as const;
+export type GymExperience = (typeof GYM_EXPERIENCES)[number];
+/** How much they run today, per week */
+export const RUN_VOLUMES = ['none', 'up_to_10', '10_25', 'over_25'] as const;
+export type RunVolume = (typeof RUN_VOLUMES)[number];
 
-/** generarPlanEntrenamiento request (since phase 4): the generator's form */
+/**
+ * generarPlanEntrenamiento request: the generator's form (since phase 4; split by gym and running since the first
+ * test). At least one goal. The gym fields only go with strengthGoal and the running ones with runGoal: running has
+ * no time limit, the distances come from the goal. The server still takes the first version's form
+ * (goal, level, minutesPerSession, currentRunKmPerWeek), for an app that isn't updated yet.
+ */
 export interface RoutineRequest {
-  goal: RoutineGoal;
-  /** 2–7 */
+  strengthGoal?: StrengthGoal;
+  runGoal?: RunGoal;
+  /** 2–7, gym and running together: Pive splits them */
   daysPerWeek: number;
-  /** 20–180 */
-  minutesPerSession: number;
-  level: RoutineLevel;
-  currentRunKmPerWeek?: number;
+  /** 20–180, a gym session */
+  gymMinutes?: number;
+  gymExperience?: GymExperience;
+  runVolume?: RunVolume;
   /** "5:45/km" */
   easyPace?: string;
   /** Free text, ≤ 300 characters */

@@ -348,6 +348,17 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
 
+### 2026-12-20 · Fase 4 · Formulario del generador por gimnasio y carrera · PR [#23](https://github.com/betofc11/pive/pull/23)
+- **Qué pasó (primera prueba en el iPhone):** el formulario mezclaba cosas distintas. "Fuerza", "10k" e "Híbrido" estaban en la misma fila, como si fueran excluyentes; "Nivel" obligaba a juzgarse; y un solo "Minutos por sesión" no sirve para las dos cosas (2 horas de gimnasio es normal, 2 horas corriendo es casi un maratón).
+- **Qué se hizo:**
+  - **Dos lados:** "En el gimnasio, ¿qué buscas?" (No por ahora · Ganar músculo · Ganar fuerza · Bajar grasa · Mantenerme) y "Corriendo, ¿qué buscas?" (No por ahora · Empezar a correr · Mejorar condición · 5k · 10k · Medio maratón · Maratón). Escoger uno de cada lado es una semana híbrida, sin usar la palabra. Hay que escoger al menos uno.
+  - **Preguntas de hechos en vez de nivel**, cada una solo con su lado: "¿Cuánto llevas entrenando?" (gimnasio) y "¿Cuánto corres hoy por semana?" (carrera, en rangos). El ritmo suave sale solo si ya corre.
+  - **Tiempo solo para el gimnasio.** La carrera no lleva tiempo: las distancias salen del objetivo y de lo que corre hoy (el prompt lo dice).
+  - **Días:** "Días que puedes entrenar por semana"; con los dos lados, "Pive los reparte entre el gimnasio y correr".
+  - **Contrato:** `RoutineRequest` pasa a `strengthGoal?`, `runGoal?`, `daysPerWeek`, `gymMinutes?`, `gymExperience?`, `runVolume?`, `easyPace?`, `notes?`. El servidor descarta los campos del lado que no se pidió y **todavía acepta el formulario anterior** (`goal`, `level`, `minutesPerSession`, `currentRunKmPerWeek`; `mixed` pasa a fuerza + "mejorar condición"), así una PWA vieja no se rompe entre el deploy de Functions y el de la app, y las sugerencias guardadas en sesiones viejas del chat se siguen leyendo. `openRoutineGenerator` usa los campos nuevos.
+  - Se corrieron lint, los dos `tsc` y `npm test` (568). **La UI se vio en Chromium** (iPhone 13) contra los emuladores: el formulario vacío y su error, los dos lados con sus preguntas, solo carrera, el prellenado por URL y lo que se manda al servidor. **No se probó con Gemini.**
+- **Deploy:** Functions primero, luego el merge.
+
 ### 2026-12-20 · Fase 4 · Rutinas híbridas · PR [#21](https://github.com/betofc11/pive/pull/21)
 - **Qué se hizo:**
   - **PR A (datos y sesión):** tipos v2 en `shared/workouts/types.ts` con adaptadores: los planes y sesiones viejos (`exercises`) se leen como un bloque de fuerza, sin migrar. `workoutService` crea sesiones con bloques, marca ejercicios por bloque y bloques de carrera o movilidad (con resultado opcional), y `finishWorkoutSession` guarda `blocks`, `summary` y `source: 'app'`. `logManualRun` guarda una carrera suelta (`source: 'manual'`). El historial del perfil y `getTraining` del chat usan el resumen ("4/5 ejercicios · 5 km").
