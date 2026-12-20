@@ -1,0 +1,316 @@
+import { CHAT_TOOL_DECLARATIONS, CHAT_TOOL_NAMES, createChatTools, findKnownFood, normalizeUnit, TOOL_LIMITS, type ToolContext } from './tools';
+import { buildDayState } from '../ai/context/dayState';
+import type { FoodAnalysis } from '../shared/api';
+import { emptyMemory } from '../shared/memory/memory';
+
+const m = (calories: number, protein: number, carbs: number, fats: number) => ({ calories, protein, carbs, fats });
+
+const chickenAndPotato = {
+  title: 'Pollo con papa',
+  ingredients: [
+    { name: 'Pechuga de pollo', quantity: 120, unit: 'g', macros: m(200, 36, 0, 5) },
+    { name: 'Papa cocida', quantity: 150, unit: 'g', macros: m(131, 3, 30, 0) },
+  ],
+};
+const riceAndBeef = {
+  title: 'Arroz con carne molida',
+  ingredients: [
+    { name: 'Arroz blanco cocido', quantity: 100, unit: 'g', macros: m(130, 3, 28, 0) },
+    { name: 'Carne molida', quantity: 120, unit: 'g', macros: m(370, 32, 0, 24) },
+  ],
+};
+const plan = {
+  name: 'Plan',
+  meals: [
+    { type: 'Desayuno', slot: 'breakfast', options: [{ title: 'Huevos con queso', ingredients: [{ name: 'Queso tierno', quantity: 40, unit: 'g', macros: m(120, 7, 1, 9) }] }] },
+    { type: 'Almuerzo', slot: 'lunch', options: [chickenAndPotato, riceAndBeef] },
+    { type: 'Cena', slot: 'dinner', options: [{ title: 'Pescado con arroz', macros: m(450, 35, 40, 12) }] },
+  ],
+};
+const workoutPlan = {
+  name: 'Híbrido',
+  days: [
+    { name: 'Pierna', exercises: [{ muscleGroups: ['Cuádriceps', 'Glúteos'] }, { muscleGroups: ['Femoral'] }] },
+    { name: 'Empuje', exercises: [{ muscleGroups: ['Pecho'] }] },
+  ],
+};
+const profile = { macroGoals: m(2000, 150, 200, 60), nutritionalPlan: plan, workoutPlan };
+
+// 11:50 in Costa Rica (UTC-6) is 17:50 UTC
+const nowMs = Date.UTC(2026, 10, 13, 17, 50);
+const localDate = '2026-11-13';
+const localTime = '11:50';
+const breakfast = { id: 'a', name: 'Avena con banano', time: '2026-11-13T13:30:00.000Z', slot: 'breakfast', macros: m(380, 22, 50, 10) };
+
+const tacos: FoodAnalysis = {
+  name: 'Tacos al pastor',
+  macros: m(600, 30, 50, 30),
+  ingredients: [
+    { name: 'Tortilla de maíz', quantity: 3, unit: 'unidad', macros: m(200, 5, 40, 3) },
+    { name: 'Carne al pastor', quantity: 150, unit: 'g', macros: m(400, 25, 10, 27) },
+  ],
+  assumptions: ['Asumí 3 tacos'],
+  mentionedSlot: 'lunch',
+};
+
+const setup = (overrides: Partial<ToolContext> = {}) => {
+  let n = 0;
+  const estimate = jest.fn(async () => tacos);
+  const loadDayLog = jest.fn(async () => null as Record<string, unknown> | null);
+  const loadWorkouts = jest.fn(async () => [] as Array<Record<string, unknown>>);
+  const ctx: ToolContext = {
+    localDate,
+    localTime,
+    nowMs,
+    profile,
+    today: buildDayState({ profile, log: { meals: [breakfast] }, localDate, localTime, nowMs }),
+    memory: null,
+    loadDayLog,
+    loadWorkouts,
+    estimate,
+    newId: () => `p${++n}`,
+    ...overrides,
+  };
+  return { ...createChatTools(ctx), ctx, estimate, loadDayLog, loadWorkouts };
+};
+
+const output = (result: { output: string } | { error: string }) => {
+  if ('error' in result) throw new Error(`Expected output, got error: ${result.error}`);
+  return result.output;
+};
+const error = (result: { output: string } | { error: string }) => {
+  if ('output' in result) throw new Error(`Expected an error, got: ${result.output}`);
+  return result.error;
+};
+
+it('declares every tool with a JSON Schema for its arguments', () => {
+  expect(CHAT_TOOL_NAMES).toEqual(['getDaySummary', 'getPlanOptions', 'estimateMeal', 'proposeMealLog', 'getTraining']);
+  for (const declaration of CHAT_TOOL_DECLARATIONS) {
+    expect(declaration.description.length).toBeGreaterThan(20);
+    expect(declaration.parametersJsonSchema).toMatchObject({ type: 'object' });
+  }
+});
+
+describe('the catalog of known foods', () => {
+  it('normalizes units', () => {
+    expect(normalizeUnit(' Gramos ')).toBe('g');
+    expect(normalizeUnit('unidades')).toBe('unidad');
+    expect(normalizeUnit(undefined)).toBe('');
+  });
+
+  it("the plan's ingredient beats the complements table; an estimate beats both", async () => {
+    const { state, execute } = setup();
+    // Plan: 200 kcal per 120 g; the table says 165 per 100 g
+    expect(findKnownFood(state.catalog, 'pechuga de pollo', 'g')?.macros.calories).toBe(200);
+    // A plural and a partial name still find it; a unit it doesn't have doesn't
+    expect(findKnownFood(state.catalog, 'Huevos', 'unidades')?.quantity).toBe(1);
+    expect(findKnownFood(state.catalog, 'Arroz blanco cocido', 'taza')).toBeNull();
+    // A shorter name finds the longer one, never the other way round
+    expect(findKnownFood(state.catalog, 'queso', 'g')?.name).toBe('Queso tierno');
+    expect(findKnownFood(state.catalog, 'Plátano maduro frito', 'g')).toBeNull();
+
+    output(await execute('estimateMeal', { description: '3 tacos al pastor' }));
+    expect(findKnownFood(state.catalog, 'tortilla de maíz', 'unidad')?.macros.calories).toBe(200);
+  });
+});
+
+describe('proposeMealLog', () => {
+  it('calculates the macros in code from the catalog, ignoring the ones the model sends', async () => {
+    const { state, execute } = setup();
+    const text = output(
+      await execute('proposeMealLog', {
+        name: 'Pollo con papa',
+        slot: 'lunch',
+        ingredients: [
+          { name: 'Pechuga de pollo', quantity: 180, unit: 'g', macros: m(9999, 0, 0, 0) },
+          { name: 'Papa cocida', quantity: 150, unit: 'gramos' },
+          { name: 'huevo', quantity: 2, unit: 'unidades' },
+        ],
+        macros: m(1, 1, 1, 1),
+      }),
+    );
+    const [proposal] = state.proposals;
+    // 200 × 1.5 + 131 + 2 huevos of 50 g (143 per 100 g)
+    expect(proposal.macros.calories).toBe(300 + 131 + 143);
+    expect(proposal).toMatchObject({ id: 'p1', slot: 'lunch', name: 'Pollo con papa', status: 'pending' });
+    expect(proposal.ingredients.map((i) => [i.name, i.quantity, i.unit])).toEqual([
+      ['Pechuga de pollo', 180, 'g'],
+      ['Papa cocida', 150, 'g'],
+      ['huevo', 2, 'unidad'],
+    ]);
+    expect(text).toContain('no digas que ya quedó registrada');
+  });
+
+  it('an ingredient without known macros is an error that sends the model to estimateMeal', async () => {
+    const { state, execute } = setup();
+    const message = error(
+      await execute('proposeMealLog', {
+        name: 'Casado',
+        slot: 'lunch',
+        ingredients: [
+          { name: 'Arroz blanco cocido', quantity: 1, unit: 'taza' },
+          { name: 'Plátano maduro frito', quantity: 80, unit: 'g' },
+          { name: 'Papa cocida', quantity: 100, unit: 'g' },
+        ],
+      }),
+    );
+    expect(message).toBe('No tengo los macros de: Arroz blanco cocido (taza), Plátano maduro frito (g). Estímalo primero con estimateMeal, o usa los ingredientes y unidades de su plan.');
+    expect(state.proposals).toEqual([]);
+  });
+
+  it('validates the arguments and stops at 3 proposals', async () => {
+    const { execute } = setup();
+    expect(error(await execute('proposeMealLog', { name: 'x', slot: 'brunch', ingredients: [{ name: 'Papa cocida', quantity: 1, unit: 'g' }] }))).toMatch(/^slot debe/);
+    expect(error(await execute('proposeMealLog', { name: 'x', slot: 'lunch', ingredients: [] }))).toBe('Faltan los ingredientes');
+    expect(error(await execute('proposeMealLog', { name: 'x', slot: 'lunch', ingredients: [{ name: 'Papa cocida', quantity: -1, unit: 'g' }] }))).toMatch(/mayor que 0/);
+    const valid = { name: 'Papa', slot: 'lunch', ingredients: [{ name: 'Papa cocida', quantity: 100, unit: 'g' }] };
+    for (let i = 0; i < TOOL_LIMITS.proposals; i++) output(await execute('proposeMealLog', valid));
+    expect(error(await execute('proposeMealLog', valid))).toBe('Ya hay 3 propuestas en este mensaje');
+  });
+});
+
+describe('estimateMeal', () => {
+  it("estimates, suggests the slot and shows the day as if it were logged; then the day's summary counts it", async () => {
+    const { state, execute, estimate } = setup();
+    const text = output(await execute('estimateMeal', { description: ' 3 tacos al pastor ' }));
+    expect(estimate).toHaveBeenCalledWith('3 tacos al pastor');
+    expect(text).toContain('ESTIMACIÓN: Tacos al pastor');
+    expect(text).toContain('- Tortilla de maíz 3 unidad · 200 kcal');
+    expect(text).toContain('SUPUESTOS: Asumí 3 tacos');
+    expect(text).toContain('TIEMPO SUGERIDO: lunch (Almuerzo)');
+    expect(text).toContain('SI LO REGISTRA, ASÍ QUEDA SU DÍA:');
+    expect(text).toContain('Tacos al pastor · 600 kcal');
+    expect(state.hypothetical).toEqual([{ name: 'Tacos al pastor', time: '11:50', macros: m(600, 30, 50, 30), slot: 'lunch' }]);
+
+    const summary = output(await execute('getDaySummary', {}));
+    expect(summary).toContain('Tacos al pastor');
+    expect(summary).toContain('Incluye lo que estimaste en esta conversación y aún no registra');
+
+    // With the tacos counted, lunch is covered: the plan's options have no budget left
+    expect(output(await execute('getPlanOptions', { slot: 'lunch' }))).toContain('ya está registrado hoy');
+  });
+
+  it('calls the AI at most twice per message', async () => {
+    const { execute, estimate } = setup();
+    output(await execute('estimateMeal', { description: 'tacos' }));
+    output(await execute('estimateMeal', { description: 'más tacos' }));
+    expect(error(await execute('estimateMeal', { description: 'otros tacos' }))).toMatch(/^Ya estimaste suficientes/);
+    expect(estimate).toHaveBeenCalledTimes(TOOL_LIMITS.estimates);
+  });
+
+  it('an estimate without ingredients asks for more detail and adds nothing', async () => {
+    const { state, execute } = setup({ estimate: async () => ({ ...tacos, ingredients: [] }) });
+    expect(output(await execute('estimateMeal', { description: 'algo' }))).toMatch(/^No pude estimar/);
+    expect(state.hypothetical).toEqual([]);
+  });
+});
+
+describe('getPlanOptions', () => {
+  it("fits the plan's options to the slot's budget, with numbered complements", async () => {
+    const { execute } = setup();
+    const text = output(await execute('getPlanOptions', { slot: 'lunch' }));
+    expect(text).toMatch(/^Presupuesto de almuerzo para su plan: ~\d+ kcal/);
+    expect(text).toContain('TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste):');
+    expect(text).toContain('Pechuga de pollo 120 g + Papa cocida 150 g');
+    expect(text).toMatch(/queso/i);
+  });
+
+  it('never suggests a food the memory rules out', async () => {
+    const memory = emptyMemory();
+    memory.facts['allergy.lacteos'] = {
+      key: 'allergy.lacteos',
+      category: 'allergy',
+      text: 'Alérgico a los lácteos',
+      foods: ['lacteos'],
+      source: 'chat',
+      createdAt: nowMs,
+      updatedAt: nowMs,
+      lastConfirmedAt: nowMs,
+    };
+    const { execute } = setup({ memory });
+    const text = output(await execute('getPlanOptions', { slot: 'lunch' }));
+    expect(text).toContain('TU PLAN PARA EL ALMUERZO');
+    expect(text).not.toMatch(/queso|yogur|leche/i);
+  });
+
+  it('a slot already logged lists the options as they are; without goals there are no budgets', async () => {
+    const { execute } = setup();
+    const text = output(await execute('getPlanOptions', { slot: 'breakfast' }));
+    expect(text).toBe('Desayuno ya está registrado hoy, así que no tiene presupuesto. Sus opciones del plan, tal cual:\nOpción 1: Huevos con queso — Queso tierno 40 g');
+
+    const noGoals = setup({ today: null });
+    expect(output(await noGoals.execute('getPlanOptions', { slot: 'lunch' }))).toMatch(/^El usuario aún no tiene metas/);
+    expect(error(await noGoals.execute('getPlanOptions', { slot: 'extra' }))).toMatch(/^slot debe ser uno de/);
+  });
+});
+
+describe('getDaySummary', () => {
+  it('today comes from the context; another day from its log', async () => {
+    const lunch = { id: 'b', name: 'Casado', time: '2026-11-12T18:30:00.000Z', slot: 'lunch', macros: m(700, 40, 80, 20) };
+    const { execute, loadDayLog } = setup();
+    loadDayLog.mockResolvedValueOnce({ meals: [lunch] }).mockResolvedValueOnce(null);
+
+    const today = output(await execute('getDaySummary', {}));
+    expect(today).toContain('COMIDAS DE HOY (viernes, ahora 11:50):');
+    expect(today).toContain('07:30 Avena con banano');
+    expect(loadDayLog).not.toHaveBeenCalled();
+
+    const yesterday = output(await execute('getDaySummary', { date: '2026-11-12' }));
+    expect(loadDayLog).toHaveBeenCalledWith('2026-11-12');
+    expect(yesterday).toContain('COMIDAS DEL JUEVES 2026-11-12:');
+    expect(yesterday).toContain('12:30 Casado');
+    // Another day has nothing "missed"
+    expect(yesterday).not.toMatch(/se lo saltó|pasó/i);
+
+    expect(output(await execute('getDaySummary', { date: '2026-11-11' }))).toBe('El miércoles 2026-11-11 no tiene comidas registradas.');
+  });
+
+  it('only reads valid dates from the last 30 days', async () => {
+    const { execute, loadDayLog } = setup();
+    expect(error(await execute('getDaySummary', { date: '2026-11-14' }))).toBe('No hay datos de días futuros');
+    expect(error(await execute('getDaySummary', { date: '2026-10-13' }))).toBe('Solo puedo ver los últimos 30 días');
+    expect(error(await execute('getDaySummary', { date: '13/11/2026' }))).toBe('date debe ser YYYY-MM-DD');
+    expect(loadDayLog).not.toHaveBeenCalled();
+  });
+});
+
+it("getTraining: the plan, today's and the last week's workouts, and the next day of the plan", async () => {
+  const at = (iso: string) => Date.parse(iso);
+  const { execute, loadWorkouts } = setup({ profile: { ...profile, activeWorkoutSession: { dayName: 'Empuje' } } });
+  loadWorkouts.mockResolvedValue([
+    { dayName: 'Empuje', startedAt: at('2026-11-10T23:00:00Z'), finishedAt: at('2026-11-11T00:00:00Z'), exercises: [{ done: true }] },
+    { dayName: 'Pierna', startedAt: at('2026-11-13T12:00:00Z'), finishedAt: at('2026-11-13T13:05:00Z'), exercises: [{ done: true }, { done: false }] },
+    { dayName: 'Roto', finishedAt: 'ayer' },
+  ]);
+  const text = output(await execute('getTraining', {}));
+  expect(loadWorkouts).toHaveBeenCalledWith(nowMs - 7 * 86_400_000);
+  expect(text.split('\n')).toEqual([
+    'PLAN DE ENTRENO: Híbrido (2 días)',
+    '- Pierna · 2 ejercicios (Cuádriceps, Glúteos, Femoral)',
+    '- Empuje · 1 ejercicios (Pecho)',
+    'ENTRENOS DE HOY: Pierna (terminó 07:05, 65 min, 1/2 ejercicios)',
+    'ÚLTIMOS 7 DÍAS: 2 entrenos (Empuje el martes, Pierna el viernes)',
+    'SIGUIENTE DÍA DEL PLAN (después del último que hizo): Empuje',
+    'EN CURSO AHORA: Empuje',
+  ]);
+});
+
+describe('execute', () => {
+  it('an unknown tool or a thrown error becomes an error for the model', async () => {
+    const { execute } = setup({
+      estimate: async () => {
+        throw new Error('Gemini no respondió');
+      },
+    });
+    expect(error(await execute('deleteEverything', {}))).toBe('No existe la herramienta deleteEverything');
+    expect(error(await execute('estimateMeal', { description: 'tacos' }))).toBe('Gemini no respondió');
+    expect(error(await execute('estimateMeal', undefined))).toBe('Falta description');
+  });
+
+  it('stops after 8 calls in one message', async () => {
+    const { execute, state } = setup();
+    for (let i = 0; i < TOOL_LIMITS.calls; i++) output(await execute('getDaySummary', {}));
+    expect(error(await execute('getDaySummary', {}))).toBe('Ya usaste suficientes herramientas: responde con lo que tienes');
+    expect(state.calls).toBe(TOOL_LIMITS.calls);
+  });
+});

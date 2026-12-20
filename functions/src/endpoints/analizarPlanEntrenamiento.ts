@@ -1,6 +1,7 @@
 import type { Part } from "@google/genai";
 import { aiEndpoint } from "../http";
 import { recordUsage } from "../usage";
+import { consumeOrReject } from "../limits";
 import { generateContentWithRetry, MODELS, requireAi } from "../ai/gemini";
 import { WORKOUT_PLAN_SCHEMA } from "../ai/schemas";
 import { normalizeWorkoutPlan, WORKOUT_PLAN_INSTRUCTION } from "../ai/tasks/workoutPlan";
@@ -22,6 +23,8 @@ export const analizarPlanEntrenamiento = aiEndpoint("analizarPlanEntrenamiento",
 
   const ai = requireAi(res);
   if (!ai) return;
+  // Counts toward the daily analyses of the plan (limits.ts) before the model is called
+  if (!(await consumeOrReject(res, uid, "analysis", localDate))) return;
 
   const parts: Part[] = [];
   (files as WorkoutFile[]).forEach((file) => {

@@ -5,13 +5,14 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Upload, FileText, Camera, Image as ImageIcon } from 'lucide-react-native';
 import { Modal } from './Modal';
-import { analyzeBodyComposition } from '../services/geminiService';
+import { analyzeBodyComposition, LimitReachedError } from '../services/geminiService';
+import { limitReachedMessage } from '../lib/limits';
 import { useAuth } from '../hooks/useAuth';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { doc, updateDoc, collection, addDoc } from 'firebase/firestore';
 import { Theme } from '../theme';
 import { saveMetricsToHealthKit } from '../services/healthKitService';
-import { dateKeyToNoonIso, getFormattedDateOnly, readUriAsBase64 } from '../lib/utils';
+import { dateKeyToNoonIso, getFormattedDateOnly, getLocalDateString, readUriAsBase64 } from '../lib/utils';
 
 interface BodyCompositionDialogProps {
   isOpen: boolean;
@@ -122,10 +123,13 @@ export const BodyCompositionDialog: React.FC<BodyCompositionDialogProps> = ({ is
 
       setStep('edit');
     } catch (error) {
-      console.error('Error analyzing composition:', error);
+      const limited = error instanceof LimitReachedError;
+      if (!limited) console.error('Error analyzing composition:', error);
       Alert.alert(
-        'Análisis fallido',
-        'No pudimos procesar el archivo. ¿Deseas ingresar los datos manualmente?',
+        limited ? 'Límite de análisis' : 'Análisis fallido',
+        limited
+          ? `${limitReachedMessage(error, getLocalDateString())} ¿Deseas ingresar los datos manualmente?`
+          : 'No pudimos procesar el archivo. ¿Deseas ingresar los datos manualmente?',
         [
           { text: 'Cancelar', style: 'cancel' },
           { text: 'Ingresar Manual', onPress: () => setStep('edit') }

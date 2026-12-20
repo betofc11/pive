@@ -3,20 +3,14 @@
 import { PIVE_CORE } from "../prompts/core";
 import { NUTRITION_RULES } from "../prompts/nutrition";
 import { formatDayContext } from "../context/day";
-import { formatLocationContext } from "../context/location";
-import { formatMemoryContext } from "../context/memory";
+import { buildDayState, describeIngredients, formatUserContext, planFitsForSlot } from "../context/dayState";
 import type { AdviceProposal } from "../../shared/api";
-import { isoToLocalClock, utcOffsetFromLocalClock, weekdayLabel } from "../../shared/dates";
+import { weekdayLabel } from "../../shared/dates";
 import type { IngredientWithMacros } from "../../shared/ingredients";
-import type { UserLocation } from "../../shared/location";
-import { isMacros, type Macros, scaleMacros } from "../../shared/macros";
-import { computeSlotStatuses } from "../../shared/meals/budget";
-import { COMPLEMENTS } from "../../shared/meals/complements";
-import { resolveDayStructure } from "../../shared/meals/dayStructure";
-import { planCategoriesForSlot, planFoods, type PlanLike, type PlanOptionLike } from "../../shared/meals/plan";
-import { buildMealFromFit, fitPlanOptions, type PlanOptionFit } from "../../shared/meals/planFit";
-import { type PlannedSlot, resolveMealSlots } from "../../shared/meals/slots";
-import { avoidedFoods } from "../../shared/memory/foods";
+import { isMacros } from "../../shared/macros";
+import type { PlanOptionLike } from "../../shared/meals/plan";
+import { buildMealFromFit, type PlanOptionFit } from "../../shared/meals/planFit";
+import type { PlannedSlot } from "../../shared/meals/slots";
 import type { CoachMemory } from "../../shared/memory/memory";
 
 const ADVICE_TASK = `# Tu tarea: el consejo del día
@@ -49,12 +43,6 @@ export interface DayAdvicePrep {
   options: PlanOptionLike[];
 }
 
-const describeIngredients = (option: PlanOptionLike) =>
-  (option.ingredients ?? [])
-    .filter((i) => typeof i?.name === "string" && i.name.trim())
-    .map((i) => `${i.name.trim()}${typeof i.quantity === "number" && i.quantity > 0 ? ` ${i.quantity}${i.unit ? ` ${i.unit}` : ""}` : ""}`)
-    .join(" + ");
-
 /**
  * Builds the advice context from the documents of users/{uid} and users/{uid}/dailyLogs/{localDate}, as they are
  * in Firestore (any age, so nothing is trusted). `localDate` and `localTime` must be valid; the meals' local
@@ -70,75 +58,23 @@ export function prepareDayAdvice(input: {
   /** Already parsed and pruned (parseCoachMemory, pruneMemory). Off or missing: not used */
   memory?: CoachMemory | null;
 }): DayAdvicePrep | null {
-  const profile = input.profile ?? {};
-  const goals = profile.macroGoals;
-  if (!isMacros(goals)) return null;
+  const state = buildDayState(input);
+  if (!state) return null;
   const memory = input.memory?.enabled ? input.memory : null;
-
-  const plan = (profile.nutritionalPlan ?? null) as PlanLike | null;
-  const structure = resolveDayStructure({ dayStructure: profile.dayStructure, nutritionalPlan: plan });
-  const offset = utcOffsetFromLocalClock(input.localDate, input.localTime, input.nowMs);
-
-  const rawMeals = Array.isArray(input.log?.meals) ? (input.log?.meals as Array<Record<string, unknown>>) : [];
-  const meals = rawMeals
-    .filter((m) => m && isMacros(m.macros))
-    .map((m) => ({
-      name: typeof m.name === "string" && m.name.trim() ? m.name.trim() : "Comida",
-      // Without an offset (the device clock is off by more than a day) the times are unknown
-      time: offset === null ? "" : (isoToLocalClock(m.time, offset) ?? ""),
-      macros: m.macros as Macros,
-      slot: m.slot,
-    }));
-  const slots = resolveMealSlots(meals, { structure, goals });
-  const dayMeals = meals.map((m, i) => ({ name: m.name, time: m.time, macros: m.macros, slot: slots[i] }));
-
-  const statuses = computeSlotStatuses({ now: input.localTime, isToday: true, structure, goals, meals: dayMeals });
-  const next = statuses.next;
-
-  let fits: PlanOptionFit[] | null = null;
-  let options: PlanOptionLike[] = [];
-  const nextBudget = statuses.slots.find((s) => s.slot === next)?.budget;
-  if (next && nextBudget) {
-    // With two plan categories in the slot (Cena and Snack nocturno), the main one, with its share of the budget
-    const [main] = planCategoriesForSlot(plan, next);
-    if (main) {
-      options = main.category.options ?? [];
-      fits = fitPlanOptions({
-        options,
-        budget: scaleMacros(nextBudget, main.share),
-        planFoods: planFoods(plan),
-        complements: COMPLEMENTS,
-        excludeFoods: memory ? avoidedFoods(memory) : [],
-      });
-    }
-  }
+  const next = state.statuses.next;
+  const { fits, options } = next ? planFitsForSlot(state, next, memory) : { fits: null, options: [] };
 
   const ingredientsByOption = Object.fromEntries(options.map((option, i) => [i, describeIngredients(option)]));
-  // Location and memory first: they change less than the day (diseno §2, order for the cache)
-  const lines: string[] = [];
-  const location = formatLocationContext(profile.location as UserLocation | undefined, input.nowMs);
-  if (location) lines.push(location, "");
-  const memoryText = formatMemoryContext(memory, input.nowMs);
-  if (memoryText) lines.push(memoryText, "");
-  // The memory has the plan's restrictions since phase 2 (restriction.plan_*). Plans saved before, or with the
-  // memory off, still send them from the plan itself
-  const memoryHasPlan = memory ? Object.values(memory.facts).some((f) => f.source === "plan") : false;
-  const restrictions = Array.isArray((plan as { restrictions?: unknown } | null)?.restrictions)
-    ? ((plan as { restrictions: unknown[] }).restrictions.filter((r) => typeof r === "string" && r.trim()) as string[])
-    : [];
-  if (restrictions.length > 0 && !memoryHasPlan) lines.push(`RESTRICCIONES DE SU PLAN: ${restrictions.join("; ")}`, "");
-  lines.push(
-    formatDayContext({
-      weekday: weekdayLabel(input.localDate) ?? "",
-      now: input.localTime,
-      statuses,
-      dayMeals,
-      nextSlotFits: fits,
-      ingredientsByOption,
-    }),
-  );
-
-  return { contents: lines.join("\n"), next, fits, options };
+  const dayContext = formatDayContext({
+    weekday: weekdayLabel(input.localDate) ?? "",
+    now: input.localTime,
+    statuses: state.statuses,
+    dayMeals: state.dayMeals,
+    nextSlotFits: fits,
+    ingredientsByOption,
+  });
+  const userContext = formatUserContext({ profile: input.profile, memory, nowMs: input.nowMs });
+  return { contents: userContext ? `${userContext}\n\n${dayContext}` : dayContext, next, fits, options };
 }
 
 export interface AdviceChoice {

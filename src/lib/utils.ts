@@ -6,11 +6,11 @@ export function formatNum(num: number | undefined | null): string {
   return Number(num).toLocaleString('es-ES', { maximumFractionDigits: 1 });
 }
 
-export function getLocalDateString(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
+/** The local date as YYYY-MM-DD: today, or of the given moment */
+export function getLocalDateString(at: Date = new Date()): string {
+  const year = at.getFullYear();
+  const month = String(at.getMonth() + 1).padStart(2, '0');
+  const day = String(at.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 

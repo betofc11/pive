@@ -136,6 +136,20 @@ service cloud.firestore {
       match /coach/{docId} {
         allow read, write: if isOwner(userId);
       }
+
+      // What the user may do (private/entitlements: their plan). Only the server writes it: if the owner could, they'd
+      // give themselves premium. That's why it isn't a field of users/{userId}, which the owner can write freely.
+      match /private/{docId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      // Chat sessions with Pive. The owner reads them (the chat screen listens to today's); only the Functions write
+      // them: Pive's replies and the proposals must not be editable from the app.
+      match /coachSessions/{sessionId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
     }
 
     // Default deny

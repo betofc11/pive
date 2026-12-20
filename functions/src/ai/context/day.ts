@@ -83,21 +83,38 @@ function formatFit(fit: PlanOptionFit, position: number, ingredients?: string): 
 }
 
 /**
+ * The plan for one slot as the model sees it (diseno §3.8): its options from best to worst fit, each with its
+ * complements or reductions, numbered from 1. `fits` null: no plan for the slot; empty: options without macros.
+ */
+export function formatSlotPlan(slot: PlannedSlot, fits: PlanOptionFit[] | null, ingredientsByOption?: Record<number, string>): string[] {
+  if (fits === null) return [`SIN PLAN PARA ${WITH_ARTICLE[slot]}: recomienda algo general que respete su presupuesto.`];
+  if (fits.length === 0) {
+    return [`TU PLAN PARA ${WITH_ARTICLE[slot]}: sus opciones no tienen macros para calcular; recomienda algo general que respete su presupuesto.`];
+  }
+  const lines = [`TU PLAN PARA ${WITH_ARTICLE[slot]} (de mejor a peor ajuste):`];
+  fits.forEach((fit, i) => lines.push(...formatFit(fit, i + 1, ingredientsByOption?.[fit.optionIndex])));
+  return lines;
+}
+
+/**
  * The day for the advice and the chat. The plan's options are numbered from 1 in the order given (best fit
  * first), and so are their complements and reductions: the model answers with those numbers.
  * `ingredientsByOption` (optional) describes each option's ingredients, by optionIndex.
+ * With `nextSlotFits` undefined (the chat's day summary), the plan isn't included at all.
  */
 export function formatDayContext(input: {
   weekday: string;
   now: string;
   statuses: ReturnType<typeof computeSlotStatuses>;
   dayMeals: Array<{ slot: MealSlot; time: string; name: string; macros: Macros }>;
-  /** null if the plan has nothing for that slot (or there's no plan) */
-  nextSlotFits: PlanOptionFit[] | null;
+  /** null if the plan has nothing for that slot (or there's no plan); undefined to leave the plan out */
+  nextSlotFits?: PlanOptionFit[] | null;
   ingredientsByOption?: Record<number, string>;
+  /** "COMIDAS DE HOY" by default; another day's summary says its own date */
+  title?: string;
 }): string {
   const { statuses, dayMeals, nextSlotFits } = input;
-  const lines = [`COMIDAS DE HOY (${input.weekday}, ahora ${input.now}):`];
+  const lines = [input.title ?? `COMIDAS DE HOY (${input.weekday}, ahora ${input.now}):`];
 
   const inStructure = new Set<MealSlot>(statuses.slots.map((s) => s.slot));
   for (const status of statuses.slots) {
@@ -112,18 +129,11 @@ export function formatDayContext(input: {
   const { remaining } = statuses;
   const over = remaining.calories < 0 || remaining.protein < 0 || remaining.carbs < 0 || remaining.fats < 0;
   lines.push(`RESTANTE DEL DÍA: ${formatMacrosShort(remaining)}${over ? " (negativo = ya se pasó)" : ""}`);
+  if (nextSlotFits === undefined) return lines.join("\n");
 
   const next = statuses.next;
   lines.push("");
-  if (!next) {
-    lines.push("No quedan tiempos pendientes hoy.");
-  } else if (nextSlotFits === null) {
-    lines.push(`SIN PLAN PARA ${WITH_ARTICLE[next]}: recomienda algo general que respete su presupuesto.`);
-  } else if (nextSlotFits.length === 0) {
-    lines.push(`TU PLAN PARA ${WITH_ARTICLE[next]}: sus opciones no tienen macros para calcular; recomienda algo general que respete su presupuesto.`);
-  } else {
-    lines.push(`TU PLAN PARA ${WITH_ARTICLE[next]} (de mejor a peor ajuste):`);
-    nextSlotFits.forEach((fit, i) => lines.push(...formatFit(fit, i + 1, input.ingredientsByOption?.[fit.optionIndex])));
-  }
+  if (!next) lines.push("No quedan tiempos pendientes hoy.");
+  else lines.push(...formatSlotPlan(next, nextSlotFits, input.ingredientsByOption));
   return lines.join("\n");
 }

@@ -1,6 +1,7 @@
 import type { Part } from "@google/genai";
 import { aiEndpoint } from "../http";
 import { recordUsage } from "../usage";
+import { consumeOrReject } from "../limits";
 import { generateContentWithRetry, MODELS, requireAi } from "../ai/gemini";
 import { BODY_COMPOSITION_SCHEMA } from "../ai/schemas";
 import { BODY_COMPOSITION_INSTRUCTION, normalizeBodyComposition } from "../ai/tasks/bodyComposition";
@@ -11,6 +12,8 @@ export const analizarComposicionCorporal = aiEndpoint("analizarComposicionCorpor
 
   const ai = requireAi(res);
   if (!ai) return;
+  // Counts toward the daily analyses of the plan (limits.ts) before the model is called
+  if (!(await consumeOrReject(res, uid, "analysis", localDate))) return;
 
   const parts: Part[] = [];
   if (text) {

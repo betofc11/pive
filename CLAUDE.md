@@ -17,7 +17,7 @@ npm run lint                     # ESLint (expo lint)
 npx tsc --noEmit                 # tipos de la app
 npx tsc --noEmit -p functions    # tipos de las Functions
 npm test                         # Jest (jest-expo): unitarios
-npm run test:emulator            # Jest contra emuladores de Firestore/Auth (requiere Java 21)
+npm run test:emulator            # Jest contra emuladores de Firestore/Auth (requiere Java 25)
 npm run build                    # export web (lo que despliega Vercel)
 npm run web                      # app en el navegador
 npm run --prefix functions serve # emulador de Functions (necesita functions/.secret.local con GEMINI_API_KEY)

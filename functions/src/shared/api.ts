@@ -31,16 +31,6 @@ export interface AdviceResponse {
   proposal: AdviceProposal | null;
 }
 
-/** TODO(fase-3): quitar ruta vieja. obtenerConsejoPive request before phase 1. Response: { advice: string } */
-export interface LegacyAdviceRequest {
-  dailyMacros: Macros;
-  goals: Macros;
-  /** `time` is the local HH:mm */
-  meals: { name: string; time: string; macros: Macros }[];
-  currentTime: string;
-  localDate: string;
-}
-
 /** analizarImagenComida response */
 export interface FoodAnalysis {
   name: string;
@@ -114,4 +104,75 @@ export interface WorkoutPlanExercise {
 export interface WorkoutPlanAnalysis {
   name: string;
   days: { name: string; exercises: WorkoutPlanExercise[] }[];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Chat with Pive (since phase 3)
+
+/** The shortcuts of the advice card: the app sends the text and this, so Pive knows where it came from */
+export const CHAT_QUICK_ACTIONS = ['ate_out', 'next_meal', 'protein', 'trained'] as const;
+export type ChatQuickAction = (typeof CHAT_QUICK_ACTIONS)[number];
+
+/** chatPive request */
+export interface ChatRequest {
+  /** The session the app is showing; the server starts a new one if it's from another day or 6 h idle */
+  sessionId?: string;
+  message: string;
+  localDate: string;
+  /** Local HH:mm */
+  localTime: string;
+  quickAction?: ChatQuickAction;
+}
+
+export interface ChatMessage {
+  id: string;
+  /** 'notice': a message from the app (the memory notice), not from Pive */
+  role: 'user' | 'assistant' | 'notice';
+  text: string;
+  createdAt: number;
+  feedback?: 'up' | 'down';
+  /** Pive's message: the proposals it made (in CoachSession.proposals), shown under it */
+  proposalIds?: string[];
+}
+
+/** A meal ready to log from the chat. Its macros are the sum of its ingredients, calculated in code */
+export interface MealProposal {
+  id: string;
+  slot: MealSlot;
+  name: string;
+  macros: Macros;
+  ingredients: IngredientWithMacros[];
+  status: 'pending' | 'logged' | 'dismissed';
+}
+
+/** chatPive response */
+export interface ChatResponse {
+  sessionId: string;
+  reply: ChatMessage;
+  /** The proposals of this reply (the session keeps all of them) */
+  proposals: MealProposal[];
+  /** Chat messages left today */
+  remainingToday: number;
+}
+
+/** chatPiveAccion request: what the app can't write itself (only the server writes the sessions) */
+export type ChatActionRequest =
+  | { sessionId: string; action: 'feedback'; messageId: string; value: 'up' | 'down' | null }
+  | { sessionId: string; action: 'proposal'; proposalId: string; status: 'logged' | 'dismissed' };
+
+/** users/{uid}/coachSessions/{sessionId}. Only the server writes it; the owner can read it. */
+export interface CoachSession {
+  localDate: string;
+  startedAt: number;
+  lastMessageAt: number;
+  messages: ChatMessage[];
+  /** What the model no longer sees word for word */
+  summary?: string;
+  /** Index of the last message in `summary` */
+  summarizedUpTo?: number;
+  proposals: MealProposal[];
+  /** true once its memory was consolidated; 'skipped' if the memory was off */
+  consolidated: boolean | 'skipped';
+  /** Messages before this index were already consolidated (a session can go on after it) */
+  consolidatedUpTo?: number;
 }

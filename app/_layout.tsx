@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, Epilogue_800ExtraBold, Epilogue_900Black } from '@expo-google-fonts/epilogue';
 import { PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans';
@@ -13,16 +13,16 @@ export const unstable_settings = {
 
 function RootLayoutContent() {
   const { user, isAuthReady, loading } = useAuth();
+  const segments = useSegments();
+  const inAuth = segments[0] === 'auth';
 
+  // Signed out → the login; signed in on the login → the app. Any other route stays where it is, so a direct URL
+  // (/chat, /profile in the PWA) opens that screen.
   React.useEffect(() => {
-    if (isAuthReady && !loading) {
-      if (!user) {
-        router.replace('/auth');
-      } else {
-        router.replace('/(tabs)');
-      }
-    }
-  }, [user, isAuthReady, loading]);
+    if (!isAuthReady || loading) return;
+    if (!user && !inAuth) router.replace('/auth');
+    else if (user && inAuth) router.replace('/(tabs)');
+  }, [user, isAuthReady, loading, inAuth]);
 
   if (!isAuthReady || loading) {
     return (
@@ -37,6 +37,7 @@ function RootLayoutContent() {
       <Stack.Screen name="auth" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="profile" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="chat" options={{ presentation: 'modal' }} />
     </Stack>
   );
 }
