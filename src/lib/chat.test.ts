@@ -1,4 +1,5 @@
-import { chatShortcuts, chatView, displayText, isPendingSaved, proposalsOf, type ChatSessionDoc } from './chat';
+import { chatShortcuts, chatView, displayText, isPendingSaved, proposalsOf, unconfirmedMeal, type ChatSessionDoc } from './chat';
+import type { SlotStatus } from '../../functions/src/shared/meals/budget';
 import type { ChatResponse } from '../../functions/src/shared/api';
 
 const m = (calories: number, protein: number, carbs: number, fats: number) => ({ calories, protein, carbs, fats });
@@ -113,4 +114,18 @@ it("proposalsOf: the proposals of one of Pive's messages", () => {
 
 it('displayText drops the bold marks and keeps the lists readable', () => {
   expect(displayText('Haz tu **opción 2**:\n* 40 g de queso\n• 1 tortilla')).toBe('Haz tu opción 2:\n- 40 g de queso\n- 1 tortilla');
+});
+
+describe('unconfirmedMeal', () => {
+  const status = (slot: SlotStatus['slot'], state: SlotStatus['state']) => ({ slot, state }) as SlotStatus;
+
+  it('asks about the latest meal whose time passed with nothing logged', () => {
+    const slots = [status('breakfast', 'missed'), status('lunch', 'missed'), status('dinner', 'next')];
+    expect(unconfirmedMeal({ slots })).toEqual({ slot: 'lunch', question: '¿Almorzaste?', ateMessage: 'Sí almorcé, pero no lo registré' });
+  });
+
+  it('nothing to ask once logged or answered with "No lo comí"', () => {
+    expect(unconfirmedMeal({ slots: [status('breakfast', 'logged'), status('lunch', 'skipped'), status('dinner', 'next')] })).toBeNull();
+    expect(unconfirmedMeal(null)).toBeNull();
+  });
 });

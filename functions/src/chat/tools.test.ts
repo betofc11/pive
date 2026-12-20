@@ -318,6 +318,21 @@ describe('getPlanOptions', () => {
     expect(text).not.toContain('Complementos');
   });
 
+  it('meals not logged are unconfirmed: Pive asks and makes up for nothing; once skipped, the next meal makes up (capped)', async () => {
+    const evening = { localTime: '17:00', nowMs: Date.UTC(2026, 10, 13, 23, 0) };
+    const unconfirmed = setup({ ...evening, today: buildDayState({ profile, log: null, localDate, ...evening }) });
+    expect(output(await unconfirmed.execute('getDaySummary', {}))).toContain('SIN CONFIRMAR: desayuno, almuerzo.');
+    expect(output(await unconfirmed.execute('getPlanOptions', { slot: 'dinner' }))).toContain('Va al día con su plan');
+
+    const skippedLog = { meals: [], skippedSlots: ['breakfast', 'lunch'] };
+    const skipped = setup({ ...evening, today: buildDayState({ profile, log: skippedLog, localDate, ...evening }) });
+    const summary = output(await skipped.execute('getDaySummary', {}));
+    expect(summary).toContain('- Desayuno · no lo comió (lo confirmó)');
+    expect(summary).not.toContain('SIN CONFIRMAR');
+    // Dinner (450 kcal · P 35 in the plan) takes at most half of it on top
+    expect(output(await skipped.execute('getPlanOptions', { slot: 'dinner' }))).toContain('para compensar en esta: +225 kcal · P +18 · C +20 · G +6');
+  });
+
   it('a later meal goes as it is: what is pending goes to the next one', async () => {
     const { execute } = setup();
     const text = output(await execute('getPlanOptions', { slot: 'dinner' }));

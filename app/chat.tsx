@@ -13,10 +13,12 @@ import { ChatInput } from '../src/components/chat/ChatInput';
 import { FoodDialog } from '../src/components/FoodDialog';
 import { LocationNotice } from '../src/components/LocationNotice';
 import { LimitReachedError, sendChatAction, sendChatMessage } from '../src/services/geminiService';
-import { addMealToDailyLog } from '../src/services/dailyLogService';
+import { addMealToDailyLog, markSlotSkipped } from '../src/services/dailyLogService';
 import { saveMealToHealthKit } from '../src/services/healthKitService';
 import { refreshAutoLocation } from '../src/services/locationProfileService';
-import { chatView, isPendingSaved, type PendingTurn } from '../src/lib/chat';
+import { chatView, isPendingSaved, type PendingTurn, unconfirmedMeal } from '../src/lib/chat';
+import { daySlotStatuses } from '../src/lib/mealSlots';
+import { MissedMealPrompt } from '../src/components/chat/MissedMealPrompt';
 import { chatRemainingLabel, limitReachedMessage } from '../src/lib/limits';
 import { isAutoLocationStale, LOCATION_ENABLED, shouldShowLocationNotice } from '../src/lib/location';
 import { getLocalDateString } from '../src/lib/utils';
@@ -154,6 +156,21 @@ export default function ChatScreen() {
   const noMessagesLeft = !limitsLoading && remaining.chat <= 0;
   const remainingLabel = limitsLoading ? null : chatRemainingLabel(remaining.chat);
   const showLocationNotice = LOCATION_ENABLED && !!user && shouldShowLocationNotice(profile?.location, Date.now());
+  // A meal whose time passed with nothing logged: the same question as on the advice card
+  const missedMeal = profile?.macroGoals ? unconfirmedMeal(daySlotStatuses(todayLog, profile, true)) : null;
+  const header =
+    (showLocationNotice && user) || missedMeal ? (
+      <>
+        {showLocationNotice && user ? <LocationNotice uid={user.uid} location={profile?.location} /> : null}
+        {missedMeal && user ? (
+          <MissedMealPrompt
+            meal={missedMeal}
+            onAte={() => send(missedMeal.ateMessage, 'ate_missed')}
+            onSkipped={() => markSlotSkipped(user.uid, today, missedMeal.slot)}
+          />
+        ) : null}
+      </>
+    ) : null;
 
   return (
     <KeyboardAvoidingView
@@ -175,7 +192,7 @@ export default function ChatScreen() {
         proposals={view.proposals}
         waiting={view.waiting}
         loggedIds={loggedIds}
-        header={showLocationNotice && user ? <LocationNotice uid={user.uid} location={profile?.location} /> : null}
+        header={header}
         onFeedback={sendFeedback}
         onLogProposal={logProposal}
         onEditProposal={editProposal}

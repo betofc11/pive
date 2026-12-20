@@ -6,7 +6,7 @@ import { formatMemoryContext } from "./memory";
 import { isoToLocalClock, utcOffsetFromLocalClock } from "../../shared/dates";
 import type { UserLocation } from "../../shared/location";
 import { isMacros, type Macros, roundMacros, scaleMacros, ZERO_MACROS } from "../../shared/macros";
-import { planCarryover } from "../../shared/meals/carryover";
+import { averageOptionMacros, capCarryover, planCarryover } from "../../shared/meals/carryover";
 import { computeSlotStatuses } from "../../shared/meals/budget";
 import { COMPLEMENTS } from "../../shared/meals/complements";
 import { type DayStructure, resolveDayStructure } from "../../shared/meals/dayStructure";
@@ -34,6 +34,8 @@ export interface DayState {
   now: string;
   isToday: boolean;
   dayMeals: DayMeal[];
+  /** dailyLogs.skippedSlots, as stored */
+  skipped: unknown[];
   statuses: ReturnType<typeof computeSlotStatuses>;
 }
 
@@ -72,15 +74,23 @@ export function buildDayState(input: {
   const slots = resolveMealSlots(meals, { structure, goals });
   const dayMeals = meals.map((m, i) => ({ name: m.name, time: m.time, macros: m.macros, slot: slots[i] }));
 
-  const statuses = computeSlotStatuses({ now: input.localTime, isToday, structure, goals, meals: dayMeals });
-  return { goals, plan, structure, offset, now: input.localTime, isToday, dayMeals, statuses };
+  const skipped = Array.isArray(input.log?.skippedSlots) ? (input.log?.skippedSlots as unknown[]) : [];
+  const statuses = computeSlotStatuses({ now: input.localTime, isToday, structure, goals, meals: dayMeals, skipped });
+  return { goals, plan, structure, offset, now: input.localTime, isToday, dayMeals, skipped, statuses };
 }
 
 /** The same day with more meals (one the user ate out and hasn't logged yet): budgets calculated again */
 export function withMeals(state: DayState, meals: DayMeal[]): DayState {
   if (meals.length === 0) return state;
   const dayMeals = [...state.dayMeals, ...meals];
-  const statuses = computeSlotStatuses({ now: state.now, isToday: state.isToday, structure: state.structure, goals: state.goals, meals: dayMeals });
+  const statuses = computeSlotStatuses({
+    now: state.now,
+    isToday: state.isToday,
+    structure: state.structure,
+    goals: state.goals,
+    meals: dayMeals,
+    skipped: state.skipped,
+  });
   return { ...state, dayMeals, statuses };
 }
 
@@ -112,7 +122,8 @@ export function planFitsForSlot(state: DayState, slot: PlannedSlot, memory: Coac
   if (!status || (status.state !== "next" && status.state !== "pending")) return { fits: null, options, carried: null };
 
   const owed = status.state === "next" ? planCarryover({ plan: state.plan, slots: state.statuses.slots, extras: state.statuses.extras }) : null;
-  const carried = roundMacros(scaleMacros(owed ?? ZERO_MACROS, main.share));
+  const target = averageOptionMacros(main.category);
+  const carried = capCarryover(roundMacros(scaleMacros(owed ?? ZERO_MACROS, main.share)), target);
   const fits = fitPlanOptions({
     options,
     carried,

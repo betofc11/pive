@@ -92,6 +92,7 @@ export function daySlotStatuses(log: DailyLog | null | undefined, profile: UserP
     structure: structureOf(profile),
     goals: goalsOf(profile),
     meals: resolveDayMeals(log?.meals, profile),
+    skipped: log?.skippedSlots,
   });
 }
 

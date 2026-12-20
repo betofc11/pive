@@ -30,7 +30,10 @@ function formatSlot(status: SlotStatus, meals: Array<{ time: string; name: strin
       lines.push(`- ${label} ✓ ${formatMacrosShort(status.consumed)}`);
       break;
     case "missed":
-      lines.push(`- ${label} · sin registrar, ya pasó su horario`);
+      lines.push(`- ${label} · sin registrar, ya pasó su horario (sin confirmar si lo comió)`);
+      break;
+    case "skipped":
+      lines.push(`- ${label} · no lo comió (lo confirmó)`);
       break;
     case "next":
     case "pending": {
@@ -145,6 +148,12 @@ export function formatDayContext(input: {
     for (const meal of extras) lines.push(`  · ${meal.time} ${meal.name} · ${formatMacrosShort(meal.macros)}`);
   }
 
+  const unconfirmed = statuses.slots.filter((s) => s.state === "missed").map((s) => MEAL_SLOT_LABELS[s.slot].toLowerCase());
+  if (unconfirmed.length > 0) {
+    lines.push(
+      `SIN CONFIRMAR: ${unconfirmed.join(", ")}. No sabes si lo comió y no lo registró, o si no lo comió: no compenses nada por eso. Si importa para responder, pregúntale en pocas palabras; puede contestar con los botones de la app.`,
+    );
+  }
   const { remaining } = statuses;
   const over = remaining.calories < 0 || remaining.protein < 0 || remaining.carbs < 0 || remaining.fats < 0;
   lines.push(`RESTANTE DEL DÍA: ${formatMacrosShort(remaining)}${over ? " (negativo = ya se pasó)" : ""}`);

@@ -190,6 +190,8 @@ const QUICK_ACTION_HINTS: Record<ChatQuickAction, string> = {
   next_meal: "Tocó el atajo de su próxima comida: recomiéndale una opción de su plan y déjasela lista con proposePlanOption.",
   protein: 'Tocó el atajo "Me falta proteína": dale 2 o 3 formas concretas de cubrirla hoy, con cantidades.',
   trained: 'Tocó el atajo "Entrené hoy": revisa su entreno con getTraining y ajusta lo que le recomiendas comer.',
+  ate_missed:
+    "Tocó el botón \"Sí, lo comí\" de una comida SIN CONFIRMAR: pregúntale qué opción de su plan comió (o qué comió) y déjasela lista para registrar en ese tiempo, con proposePlanOption o con estimateMeal y proposeMealLog.",
 };
 
 /**

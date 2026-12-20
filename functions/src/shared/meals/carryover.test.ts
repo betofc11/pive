@@ -1,5 +1,5 @@
 import { computeSlotStatuses } from './budget';
-import { averageOptionMacros, isOnPlan, planCarryover, planSlotTargets } from './carryover';
+import { averageOptionMacros, capCarryover, isOnPlan, planCarryover, planSlotTargets } from './carryover';
 import { deriveDayStructureFromPlan } from './dayStructure';
 import { fitPlanOptions } from './planFit';
 import { COMPLEMENTS } from './complements';
@@ -23,10 +23,10 @@ const structure = deriveDayStructureFromPlan(plan)!;
 // Goals that don't match the plan on purpose: the plan is the measure, not them
 const goals = m(2400, 180, 250, 70);
 
-const day = (now: string, meals: Array<{ slot: MealSlot; macros: ReturnType<typeof m> }>) =>
-  computeSlotStatuses({ now, isToday: true, structure, goals, meals });
-const carryover = (now: string, meals: Array<{ slot: MealSlot; macros: ReturnType<typeof m> }>) => {
-  const statuses = day(now, meals);
+const day = (now: string, meals: Array<{ slot: MealSlot; macros: ReturnType<typeof m> }>, skipped: string[] = []) =>
+  computeSlotStatuses({ now, isToday: true, structure, goals, meals, skipped });
+const carryover = (now: string, meals: Array<{ slot: MealSlot; macros: ReturnType<typeof m> }>, skipped: string[] = []) => {
+  const statuses = day(now, meals, skipped);
   return planCarryover({ plan, slots: statuses.slots, extras: statuses.extras });
 };
 
@@ -55,9 +55,21 @@ describe('planCarryover', () => {
     expect(carryover('09:00', [{ slot: 'extra', macros: m(150, 2, 20, 7) }])).toEqual(m(-150, -2, -20, -7));
   });
 
-  it('a slot whose time passed with nothing logged counts as not eaten (for now)', () => {
+  it('a slot whose time passed with nothing logged is unconfirmed: nothing to make up until the user says', () => {
     // At 17:00 breakfast and lunch passed (with their tolerance); dinner is next
-    expect(carryover('17:00', [])).toEqual(m(721, 62, 68, 19));
+    expect(day('17:00', []).slots.map((s) => s.state)).toEqual(['missed', 'missed', 'next']);
+    expect(carryover('17:00', [])).toEqual(m(0, 0, 0, 0));
+  });
+
+  it('a slot the user said they skipped adds its whole target, even before its time passes', () => {
+    expect(day('09:00', [], ['breakfast']).slots.map((s) => s.state)).toEqual(['skipped', 'next', 'pending']);
+    expect(carryover('09:00', [], ['breakfast'])).toEqual(m(328, 21, 26, 15));
+    expect(carryover('17:00', [], ['breakfast', 'lunch'])).toEqual(m(721, 62, 68, 19));
+  });
+
+  it('logging a meal in a skipped slot wins over the skip', () => {
+    const asPlanned = averageOptionMacros(plan.meals![0])!;
+    expect(day('12:00', [{ slot: 'breakfast', macros: asPlanned }], ['breakfast']).slots[0].state).toBe('logged');
   });
 
   it('is null without plan macros', () => {
@@ -86,5 +98,15 @@ describe('fitPlanOptions with a carryover', () => {
     expect(isOnPlan(m(30, 5, 0, 0), 400)).toBe(true);
     expect(isOnPlan(m(30, 6, 0, 0), 400)).toBe(false);
     expect(isOnPlan(m(-41, 0, 0, 0), 400)).toBe(false);
+  });
+});
+
+describe('capCarryover', () => {
+  it('a meal takes at most half of its plan on top, macro by macro; going over is not capped', () => {
+    const dinner = m(393, 41, 42, 4);
+    expect(capCarryover(m(721, 62, 68, 19), dinner)).toEqual(m(197, 21, 21, 2));
+    expect(capCarryover(m(50, 6, 0, 1), dinner)).toEqual(m(50, 6, 0, 1));
+    expect(capCarryover(m(-300, -14, -24, -10), dinner)).toEqual(m(-300, -14, -24, -10));
+    expect(capCarryover(m(50, 6, 0, 1), null)).toEqual(m(50, 6, 0, 1));
   });
 });

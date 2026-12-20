@@ -111,6 +111,8 @@ export interface DailyLog {
   adviceSlot?: PlannedSlot | null;
   /** The meal the advice proposes, for "Registrar así". Cleared once logged */
   adviceProposal?: AdviceProposal | null;
+  /** Slots the user said they didn't eat ("No lo comí"): the next meal makes up for them. A meal logged there wins */
+  skippedSlots?: PlannedSlot[];
 }
 
 export interface Meal {
