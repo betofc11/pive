@@ -200,7 +200,7 @@ Se calcula para calorías y para cada macro.
 | `logged` | Tiene al menos una comida | — |
 | `next` | Es el próximo pendiente | Sí |
 | `pending` | Pendiente, ventana sin pasar | Sí |
-| `missed` | Su ventana pasó sin registrarse, sin confirmar | No. Pive pregunta en vez de asumir y no compensa nada |
+| `missed` | Su ventana pasó sin registrarse, sin confirmar | No. La app pregunta con botones en vez de asumir (una tarjeta sola si son varias) y no compensa nada |
 | `skipped` | La persona confirmó que no lo comió (`dailyLogs.skippedSlots`) | No. Lo que esperaba el plan pasa a la próxima comida, con tope |
 
 - **Si el restante es ≤ 0:** los pendientes se marcan "ligero" (prioridad proteína y verduras). **Nunca "sáltate la cena".**

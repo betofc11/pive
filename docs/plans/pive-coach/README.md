@@ -344,6 +344,15 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
 
+### 2026-12-20 · Fase 3 · Fixes de la tarjeta de comidas sin registrar · PR [#__PR__](https://github.com/betofc11/pive/pull/__PR__)
+- **Qué pasó (prueba en el iPhone):** la tarjeta "¿Desayunaste?" quedaba pegada a [Registrar así], y el consejo hacía la misma pregunta en su texto ("¿sí alcanzaste a desayunar hoy?"), justo encima de los botones.
+- **Qué se hizo:**
+  - **Márgenes:** la tarjeta lleva el mismo espacio arriba que lo demás del consejo (`MissedMealPrompt` acepta `style`).
+  - **Una sola pregunta:** el consejo ya no pregunta por comidas sin confirmar; lo hacen los botones. La línea "SIN CONFIRMAR" del contexto quedó neutra y cada tarea decide: el chat sí pregunta.
+  - **Varias comidas sin registrar** (por ejemplo, nada registrado de noche): antes salía una pregunta tras otra, de la más reciente a la más vieja. Ahora sale **una sola tarjeta**: "¿Comiste algo de esto? No veo registrado: desayuno y almuerzo.", con [Sí, te cuento] (abre el chat con `ate_missed` para registrarlas) y [No las comí] (`markSlotsSkipped` las marca todas). La compensación sigue con el tope de +50 %. Con una sola comida, queda igual.
+  - **Orden:** en la tarjeta resumen, en el orden del día (es una lista). Para una sola pregunta se elige la más reciente: el mismo día es la más fresca de recordar (los estudios de Baxter y colegas sobre recordatorios de dieta, con niños, encontraron más exactitud recordando hacia atrás cuando la comida es reciente) y es la que mueve la próxima comida.
+- **Deploy:** primero Functions (cambian la regla del consejo, la línea del contexto y el atajo `ate_missed`), luego el merge.
+
 ### 2026-12-20 · Fase 3 · Ajustes tras la primera prueba real · PR [#20](https://github.com/betofc11/pive/pull/20)
 - **Qué pasó:** con "¿Qué desayuno?", Pive recomendó el omelette como "Opción 1" (en el plan es la 3), le sumó 30 g de pechuga de pollo y dijo "aquí te lo dejo listo para que lo registres", pero no salió la tarjeta.
 - **Causas:**
@@ -356,7 +365,7 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - **El plan es la medida, no las metas** (la causa de fondo de la pechuga): el presupuesto de cada tiempo salía de las metas de macros del perfil, con la proteína repartida según las calorías de cada comida. Así, una opción del plan podía quedar "corta" sin haber comido nada. Ahora `planCarryover` (`shared/meals/carryover.ts`) mide el día contra el plan: lo que las comidas registradas dejaron pendiente o pasaron va a la **próxima** comida como complemento o reducción. Si vas al día, todas las opciones encajan tal cual y el contexto lo dice. `fitPlanOptions` acepta `carried` en vez de `budget`.
   - **Comidas sin registrar:** un tiempo cuya ventana pasó sin comidas queda **sin confirmar** y no compensa nada. La app pregunta "¿Desayunaste? No lo veo registrado." en la tarjeta del consejo y arriba del chat (`MissedMealPrompt`, el último tiempo sin confirmar):
     - **"Sí, lo comí"** abre el chat con el atajo `ate_missed`, y Pive propone registrarlo en ese tiempo.
-    - **"No lo comí"** guarda el tiempo en `dailyLogs.skippedSlots` (`markSlotSkipped`, con transacción). El tiempo pasa a `skipped` ("No la comiste") y lo que el plan esperaba se compensa en la próxima comida, **con tope de +50 % de esa comida en el plan** (`capCarryover`), proteína primero. Nunca se recupera el día entero en una comida.
+    - **"No lo comí"** guarda el tiempo en `dailyLogs.skippedSlots` (`markSlotSkipped`, hoy `markSlotsSkipped`, con transacción). El tiempo pasa a `skipped` ("No la comiste") y lo que el plan esperaba se compensa en la próxima comida, **con tope de +50 % de esa comida en el plan** (`capCarryover`), proteína primero. Nunca se recupera el día entero en una comida.
     - El contexto marca "SIN CONFIRMAR" y el chat y el consejo tienen reglas para preguntar en vez de suponer.
   - **Las líneas "presupuesto ~X"** de cada tiempo en el contexto siguen saliendo de las metas del perfil (solo informan el restante del día; lo que se agrega a una opción sale del plan).
   - **El plan de la persona nunca se modifica:** todo esto solo cambia lo que el chat y el consejo recomiendan.

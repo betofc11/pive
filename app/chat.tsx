@@ -13,7 +13,7 @@ import { ChatInput } from '../src/components/chat/ChatInput';
 import { FoodDialog } from '../src/components/FoodDialog';
 import { LocationNotice } from '../src/components/LocationNotice';
 import { LimitReachedError, sendChatAction, sendChatMessage } from '../src/services/geminiService';
-import { addMealToDailyLog, markSlotSkipped } from '../src/services/dailyLogService';
+import { addMealToDailyLog, markSlotsSkipped } from '../src/services/dailyLogService';
 import { saveMealToHealthKit } from '../src/services/healthKitService';
 import { refreshAutoLocation } from '../src/services/locationProfileService';
 import { chatView, isPendingSaved, type PendingTurn, unconfirmedMeal } from '../src/lib/chat';
@@ -166,7 +166,7 @@ export default function ChatScreen() {
           <MissedMealPrompt
             meal={missedMeal}
             onAte={() => send(missedMeal.ateMessage, 'ate_missed')}
-            onSkipped={() => markSlotSkipped(user.uid, today, missedMeal.slot)}
+            onSkipped={() => markSlotsSkipped(user.uid, today, missedMeal.slots)}
           />
         ) : null}
       </>

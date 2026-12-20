@@ -140,20 +140,55 @@ const ATE_MESSAGE: Record<PlannedSlot, string> = {
   dinner: 'Sí cené, pero no lo registré',
 };
 
+const SLOT_NAME: Record<PlannedSlot, string> = {
+  breakfast: 'desayuno',
+  morning_snack: 'merienda de la mañana',
+  lunch: 'almuerzo',
+  afternoon_snack: 'merienda de la tarde',
+  dinner: 'cena',
+};
+
+/** "desayuno, almuerzo y cena" */
+const listSlots = (slots: readonly PlannedSlot[]) => {
+  const names = slots.map((slot) => SLOT_NAME[slot]);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0];
+};
+
 export interface UnconfirmedMeal {
-  slot: PlannedSlot;
+  /** In the order of the day */
+  slots: PlannedSlot[];
   /** "¿Desayunaste?" */
   question: string;
-  /** What "Sí, lo comí" sends to the chat */
+  /** "No lo veo registrado." */
+  detail: string;
+  ateLabel: string;
+  skipLabel: string;
+  /** What the "ate" button sends to the chat */
   ateMessage: string;
 }
 
 /**
- * The latest slot whose time passed with nothing logged and no answer yet (`missed`): Pive asks about it instead
- * of assuming it wasn't eaten. Null if there's none.
+ * The slots whose time passed with nothing logged and no answer yet (`missed`): Pive asks instead of assuming they
+ * weren't eaten. Null if there's none.
+ *
+ * One missed slot gets its own question. Two or more (say, nothing logged by night) get one card that lists them in
+ * the order of the day, instead of a chain of questions. Answering one at a time went newest first: on the same day
+ * the latest meal is the freshest to recall and the one that moves the next meal, so it mattered most.
  */
 export function unconfirmedMeal(statuses: { slots: SlotStatus[] } | null | undefined): UnconfirmedMeal | null {
-  const missed = (statuses?.slots ?? []).filter((s) => s.state === 'missed');
-  const latest = missed[missed.length - 1];
-  return latest ? { slot: latest.slot, question: ATE_QUESTION[latest.slot], ateMessage: ATE_MESSAGE[latest.slot] } : null;
+  const slots = (statuses?.slots ?? []).filter((s) => s.state === 'missed').map((s) => s.slot);
+  if (slots.length === 0) return null;
+  if (slots.length === 1) {
+    const [slot] = slots;
+    return { slots, question: ATE_QUESTION[slot], detail: 'No lo veo registrado.', ateLabel: 'Sí, lo comí', skipLabel: 'No lo comí', ateMessage: ATE_MESSAGE[slot] };
+  }
+  const list = listSlots(slots);
+  return {
+    slots,
+    question: '¿Comiste algo de esto?',
+    detail: `No veo registrado: ${list}.`,
+    ateLabel: 'Sí, te cuento',
+    skipLabel: 'No las comí',
+    ateMessage: `No registré: ${list}. Te cuento qué comí.`,
+  };
 }

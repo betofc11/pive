@@ -5,8 +5,9 @@ import { Theme } from '../../theme';
 import type { UnconfirmedMeal } from '../../lib/chat';
 
 /**
- * "¿Desayunaste?" for a meal whose time passed with nothing logged. Pive doesn't assume it wasn't eaten:
- * "Sí, lo comí" helps log it, "No lo comí" lets the next meal make up for it. On the advice card and the chat.
+ * "¿Desayunaste?" for a meal whose time passed with nothing logged, or one card for several. Pive doesn't assume
+ * they weren't eaten: the first button helps log them in the chat, the second lets the next meal make up for them.
+ * On the advice card and the chat.
  */
 export function MissedMealPrompt({
   meal,
@@ -35,16 +36,16 @@ export function MissedMealPrompt({
   };
 
   return (
-    <View style={[styles.box, style]} accessibilityLabel={`${meal.question} No está registrado.`}>
+    <View style={[styles.box, style]} accessibilityLabel={`${meal.question} ${meal.detail}`}>
       <View style={styles.row}>
         <HelpCircle size={16} color={Theme.colors.onSurfaceVariant} />
         <Text style={styles.text}>
-          <Text style={styles.question}>{meal.question}</Text> No lo veo registrado.
+          <Text style={styles.question}>{meal.question}</Text> {meal.detail}
         </Text>
       </View>
       <View style={styles.actions}>
-        <Pressable style={[styles.button, styles.primary]} onPress={onAte} disabled={saving} accessibilityRole="button" accessibilityHint="Pive te ayuda a registrarlo">
-          <Text style={[styles.buttonText, styles.primaryText]}>Sí, lo comí</Text>
+        <Pressable style={[styles.button, styles.primary]} onPress={onAte} disabled={saving} accessibilityRole="button" accessibilityHint="Pive te ayuda a registrar lo que comiste">
+          <Text style={[styles.buttonText, styles.primaryText]}>{meal.ateLabel}</Text>
         </Pressable>
         <Pressable
           style={styles.button}
@@ -54,7 +55,7 @@ export function MissedMealPrompt({
           accessibilityHint="Pive lo compensa en tu próxima comida"
           accessibilityState={{ busy: saving }}
         >
-          {saving ? <ActivityIndicator size="small" color={Theme.colors.primary} /> : <Text style={styles.buttonText}>No lo comí</Text>}
+          {saving ? <ActivityIndicator size="small" color={Theme.colors.primary} /> : <Text style={styles.buttonText}>{meal.skipLabel}</Text>}
         </Pressable>
       </View>
     </View>

@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, ScrollView, Pressable, TouchableOpacity, Animat
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../src/hooks/useAuth';
 import { getPiveAdvice } from '../../src/services/geminiService';
-import { addMealToDailyLog, markSlotSkipped, removeMealFromDailyLog, updateMealInDailyLog } from '../../src/services/dailyLogService';
+import { addMealToDailyLog, markSlotsSkipped, removeMealFromDailyLog, updateMealInDailyLog } from '../../src/services/dailyLogService';
 import { saveMealToHealthKit } from '../../src/services/healthKitService';
 import { Utensils, Wheat, Droplets, Leaf, Check, Timer, Sparkles, ArrowRight, Plus, RefreshCw, MessageCircle } from 'lucide-react-native';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
@@ -345,7 +345,7 @@ export default function Dashboard() {
   const missedMeal = isToday ? unconfirmedMeal(dayStatuses) : null;
   const skipMissedMeal = async () => {
     if (!user || !missedMeal) return;
-    await markSlotSkipped(user.uid, selectedDate, missedMeal.slot);
+    await markSlotsSkipped(user.uid, selectedDate, missedMeal.slots);
     Haptics.selectionAsync().catch(() => {});
   };
 

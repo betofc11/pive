@@ -93,18 +93,19 @@ export const removeMealFromDailyLog = (uid: string, date: string, mealId: string
   });
 
 /**
- * The user said they didn't eat a slot ("No lo comí"): Pive stops asking about it and the next meal makes up for
- * it. The advice is marked old in the same transaction, so it's written again with the new day.
+ * The user said they didn't eat these slots ("No lo comí" / "No las comí"): Pive stops asking about them and the
+ * next meal makes up for them, capped. The advice is marked old in the same transaction, so it's written again with the new day.
  */
-export const markSlotSkipped = (uid: string, date: string, slot: PlannedSlot) =>
+export const markSlotsSkipped = (uid: string, date: string, slots: readonly PlannedSlot[]) =>
   runTransaction(db, async (tx) => {
     const logRef = getLogRef(uid, date);
     const snap = await tx.get(logRef);
     if (snap.exists()) {
       const log = snap.data() as DailyLog;
       const skipped = log.skippedSlots ?? [];
-      if (skipped.includes(slot)) return;
-      tx.update(logRef, { skippedSlots: [...skipped, slot], aiAdviceUpdatedAt: 0 });
+      const added = [...new Set(slots)].filter((slot) => !skipped.includes(slot));
+      if (added.length === 0) return;
+      tx.update(logRef, { skippedSlots: [...skipped, ...added], aiAdviceUpdatedAt: 0 });
     } else {
       const expireAt = new Date();
       expireAt.setDate(expireAt.getDate() + TTL_DAYS);
@@ -114,7 +115,7 @@ export const markSlotSkipped = (uid: string, date: string, slot: PlannedSlot) =>
         date: new Date().toISOString(),
         macros: applyMacros(undefined, undefined, 1),
         meals: [],
-        skippedSlots: [slot],
+        skippedSlots: [...new Set(slots)],
         expireAt,
       });
     }

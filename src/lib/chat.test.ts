@@ -119,9 +119,29 @@ it('displayText drops the bold marks and keeps the lists readable', () => {
 describe('unconfirmedMeal', () => {
   const status = (slot: SlotStatus['slot'], state: SlotStatus['state']) => ({ slot, state }) as SlotStatus;
 
-  it('asks about the latest meal whose time passed with nothing logged', () => {
-    const slots = [status('breakfast', 'missed'), status('lunch', 'missed'), status('dinner', 'next')];
-    expect(unconfirmedMeal({ slots })).toEqual({ slot: 'lunch', question: '¿Almorzaste?', ateMessage: 'Sí almorcé, pero no lo registré' });
+  it('asks about the one meal whose time passed with nothing logged', () => {
+    const slots = [status('breakfast', 'logged'), status('lunch', 'missed'), status('dinner', 'next')];
+    expect(unconfirmedMeal({ slots })).toEqual({
+      slots: ['lunch'],
+      question: '¿Almorzaste?',
+      detail: 'No lo veo registrado.',
+      ateLabel: 'Sí, lo comí',
+      skipLabel: 'No lo comí',
+      ateMessage: 'Sí almorcé, pero no lo registré',
+    });
+  });
+
+  it('with several, one card that lists them in the order of the day instead of a chain of questions', () => {
+    const slots = [status('breakfast', 'missed'), status('lunch', 'missed'), status('afternoon_snack', 'missed'), status('dinner', 'next')];
+    expect(unconfirmedMeal({ slots })).toEqual({
+      slots: ['breakfast', 'lunch', 'afternoon_snack'],
+      question: '¿Comiste algo de esto?',
+      detail: 'No veo registrado: desayuno, almuerzo y merienda de la tarde.',
+      ateLabel: 'Sí, te cuento',
+      skipLabel: 'No las comí',
+      ateMessage: 'No registré: desayuno, almuerzo y merienda de la tarde. Te cuento qué comí.',
+    });
+    expect(unconfirmedMeal({ slots: [status('breakfast', 'missed'), status('lunch', 'missed')] })?.detail).toBe('No veo registrado: desayuno y almuerzo.');
   });
 
   it('nothing to ask once logged or answered with "No lo comí"', () => {
