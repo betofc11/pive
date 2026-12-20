@@ -37,6 +37,7 @@ function RootLayoutContent() {
       <Stack.Screen name="auth" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="profile" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="chat" options={{ presentation: 'modal' }} />
     </Stack>
   );
 }

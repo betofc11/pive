@@ -10,12 +10,12 @@ import {
   type CoachSession,
   type MealProposal,
 } from "../shared/api";
+import { isSessionActive } from "../shared/chat";
 import { isClockTime, isDateKey } from "../shared/dates";
 import { isMacros } from "../shared/macros";
 import { isMealSlot } from "../shared/meals/slots";
 
-/** A session is reused while it's from the same day and has had a message in the last 6 h */
-export const SESSION_IDLE_MS = 6 * 60 * 60 * 1000;
+export { SESSION_IDLE_MS } from "../shared/chat";
 /** With more user turns than this not yet summarized, the oldest ones go into the summary… */
 export const SUMMARY_TRIGGER_TURNS = 10;
 /** …and these last turns stay word for word (so the summary isn't called on every message) */
@@ -143,10 +143,9 @@ export function applyChatAction(
 // ---------------------------------------------------------------------------------------------------------------
 // The session of a message
 
-/** Whether a new message goes into this session: same day and a message in the last 6 h */
-export function canReuseSession(session: CoachSession | null, localDate: string, now: number): session is CoachSession {
-  return session !== null && session.localDate === localDate && now - session.lastMessageAt < SESSION_IDLE_MS;
-}
+/** Whether a new message goes into this session (the app uses the same rule to show it) */
+export const canReuseSession = (session: CoachSession | null, localDate: string, now: number): session is CoachSession =>
+  isSessionActive(session, localDate, now);
 
 /**
  * The first messages of a new session: today's advice as Pive's first message, and the memory notice the first

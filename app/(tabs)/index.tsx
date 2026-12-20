@@ -5,7 +5,7 @@ import { useAuth } from '../../src/hooks/useAuth';
 import { getPiveAdvice } from '../../src/services/geminiService';
 import { addMealToDailyLog, removeMealFromDailyLog, updateMealInDailyLog } from '../../src/services/dailyLogService';
 import { saveMealToHealthKit } from '../../src/services/healthKitService';
-import { Utensils, Wheat, Droplets, Leaf, Check, Timer, Sparkles, ArrowRight, Plus } from 'lucide-react-native';
+import { Utensils, Wheat, Droplets, Leaf, Check, Timer, Sparkles, ArrowRight, Plus, RefreshCw, MessageCircle } from 'lucide-react-native';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../src/firebase';
 import { DailyLog, Meal, MealSlot } from '../../src/types';
@@ -19,6 +19,10 @@ import { MealList } from '../../src/components/MealList';
 import { router } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
 import { useHeaderScroll } from './_layout';
+import { useLatestChatSession } from '../../src/hooks/useChatSession';
+import { useTrainedToday } from '../../src/hooks/useTrainedToday';
+import { chatShortcuts, type ChatShortcut } from '../../src/lib/chat';
+import { isSessionActive } from '../../functions/src/shared/chat';
 
 // How often the dashboard checks whether the next meal changed (a slot's window passed): only then, or when the
 // meals change, or after 3 h, is the advice generated again
@@ -34,6 +38,8 @@ export default function Dashboard() {
   const [loggingProposal, setLoggingProposal] = useState(false);
   const [dailyLog, setDailyLog] = useState<DailyLog | null>(null);
   const { setScrolled, selectedDate } = useHeaderScroll();
+  const { session: chatSession } = useLatestChatSession(user?.uid);
+  const trainedToday = useTrainedToday(user?.uid);
 
   const dailyLogRef = useRef(dailyLog);
   const profileRef = useRef(profile);
@@ -321,7 +327,17 @@ export default function Dashboard() {
   // Every meal with its slot (inferred for older ones), and the day's slots with their budgets
   const isToday = selectedDate === getLocalDateString();
   const mealSlots = Object.fromEntries(resolveDayMeals(dailyLog?.meals, profile).map((m) => [m.id, m.slot]));
-  const slotStatuses = profile?.macroGoals ? daySlotStatuses(dailyLog, profile, isToday).slots : [];
+  const dayStatuses = profile?.macroGoals ? daySlotStatuses(dailyLog, profile, isToday) : null;
+  const slotStatuses = dayStatuses?.slots ?? [];
+
+  // The chat, from the advice card: only today
+  const hasConversation = isSessionActive(chatSession, selectedDate, Date.now());
+  const shortcuts = isToday ? chatShortcuts({ statuses: dayStatuses, goals: profile?.macroGoals, trainedToday }) : [];
+  const openChat = (params: { focus?: string; q?: string; qa?: string } = {}) => {
+    Haptics.selectionAsync().catch(() => {});
+    router.push({ pathname: '/chat', params });
+  };
+  const sendShortcut = (shortcut: ChatShortcut) => openChat({ q: shortcut.message, qa: shortcut.id });
 
   const handleChangeSlot = async (meal: Meal, slot: MealSlot) => {
     if (!user) return;
@@ -436,30 +452,43 @@ export default function Dashboard() {
       {/* AI Coach Card */}
       <View style={styles.adviceCard}>
         <View style={styles.adviceRow}>
-          <TouchableOpacity 
-            style={styles.adviceIconCircle}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              fetchAdvice(true);
-            }}
-            disabled={generatingAdvice || !isToday}
-            activeOpacity={0.7}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel="Pedirle otro consejo a Pive"
-          >
+          <View style={styles.adviceIconCircle}>
             <Animated.View style={{ transform: [{ scale }], opacity }}>
               <Sparkles size={20} color={Theme.colors.primary} />
             </Animated.View>
-          </TouchableOpacity>
+          </View>
           {generatingAdvice && !advice ? (
             <View style={styles.adviceSkeleton}>
               <Text style={styles.adviceLabelText}>Pive está pensando...</Text>
             </View>
           ) : (
-            <Text style={[styles.adviceText, generatingAdvice ? { opacity: 0.6 } : null]}>
-              {advice ? `"${advice}"` : 'Analizando tu plan y energía diaria...'}
-            </Text>
+            <Pressable
+              style={styles.adviceTextBox}
+              onPress={() => openChat()}
+              disabled={!isToday}
+              accessibilityRole={isToday ? 'button' : 'text'}
+              accessibilityHint={isToday ? 'Abre el chat con Pive' : undefined}
+            >
+              <Text style={[styles.adviceText, generatingAdvice ? { opacity: 0.6 } : null]}>
+                {advice ? `"${advice}"` : 'Analizando tu plan y energía diaria...'}
+              </Text>
+            </Pressable>
+          )}
+          {isToday && (
+            <TouchableOpacity
+              style={styles.refreshButton}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                fetchAdvice(true);
+              }}
+              disabled={generatingAdvice}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Actualizar consejo"
+              accessibilityState={{ disabled: generatingAdvice, busy: generatingAdvice }}
+            >
+              <RefreshCw size={18} color={generatingAdvice ? Theme.colors.outlineVariant : Theme.colors.onSurfaceVariant} />
+            </TouchableOpacity>
           )}
         </View>
 
@@ -479,6 +508,33 @@ export default function Dashboard() {
               </Text>
             </View>
           </Pressable>
+        )}
+
+        {isToday && (
+          <>
+            <Pressable
+              style={styles.askField}
+              onPress={() => openChat({ focus: '1' })}
+              accessibilityRole="button"
+              accessibilityLabel={hasConversation ? 'Continuar conversación con Pive' : 'Pregúntale a Pive'}
+            >
+              <MessageCircle size={16} color={Theme.colors.onSurfaceVariant} />
+              <Text style={styles.askFieldText}>{hasConversation ? 'Continuar conversación' : 'Pregúntale a Pive…'}</Text>
+            </Pressable>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shortcuts}>
+              {shortcuts.map((shortcut) => (
+                <Pressable
+                  key={shortcut.id}
+                  style={styles.shortcut}
+                  onPress={() => sendShortcut(shortcut)}
+                  accessibilityRole="button"
+                  accessibilityHint="Envía este mensaje a Pive"
+                >
+                  <Text style={styles.shortcutText}>{shortcut.label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </>
         )}
       </View>
 
@@ -678,8 +734,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  adviceText: {
+  adviceTextBox: {
     flex: 1,
+  },
+  refreshButton: {
+    width: 44,
+    height: 44,
+    marginTop: -6,
+    marginRight: -10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  askField: {
+    marginTop: 14,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Theme.colors.border,
+    backgroundColor: Theme.colors.surfaceContainer,
+  },
+  askFieldText: {
+    fontFamily: Theme.fonts.body,
+    fontSize: 14,
+    color: Theme.colors.onSurfaceVariant,
+  },
+  shortcuts: {
+    gap: 8,
+    paddingTop: 10,
+  },
+  shortcut: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Theme.colors.primary + '4d',
+    backgroundColor: Theme.colors.primary + '14',
+  },
+  shortcutText: {
+    fontFamily: Theme.fonts.label,
+    fontSize: 13,
+    color: Theme.colors.primary,
+  },
+  adviceText: {
     fontFamily: Theme.fonts.body,
     fontSize: 13,
     color: Theme.colors.onSurface,

@@ -5,6 +5,10 @@ import type {
   AdviceRequest,
   AdviceResponse,
   BodyCompositionAnalysis,
+  ChatActionRequest,
+  ChatQuickAction,
+  ChatRequest,
+  ChatResponse,
   FoodAnalysis,
   IngredientsMacros,
   NutritionPlanAnalysis,
@@ -124,6 +128,29 @@ export const getPiveAdvice = async (now = new Date()): Promise<AdviceResponse | 
     console.error('Error fetching Pive advice:', error);
     return null;
   }
+};
+
+/**
+ * One chat message. The server picks the session (the one given while it's still active, else a new one) and saves
+ * both turns; the app reads them from the session. Throws LimitReachedError past the plan's daily messages.
+ */
+export const sendChatMessage = async (
+  input: { message: string; sessionId?: string | null; quickAction?: ChatQuickAction },
+  now = new Date(),
+): Promise<ChatResponse> => {
+  const payload: ChatRequest = {
+    message: input.message,
+    localDate: getLocalDateString(now),
+    localTime: getLocalTimeString(now),
+    ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+    ...(input.quickAction ? { quickAction: input.quickAction } : {}),
+  };
+  return await callCloudFunction<ChatResponse>('chatPive', payload);
+};
+
+/** 👍/👎 on a reply, or a proposal logged or dismissed: only the server writes the sessions */
+export const sendChatAction = async (action: ChatActionRequest): Promise<void> => {
+  await callCloudFunction<{ ok: true }>('chatPiveAccion', action);
 };
 
 /** City and country of coordinates already rounded on the device (roundCoords). Null if there's no place there. */

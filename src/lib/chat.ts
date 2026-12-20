@@ -1,0 +1,125 @@
+// The chat on the app side: the advice card's shortcuts and what the chat screen shows while a message is on its
+// way. Pure, so Jest tests it without Firestore.
+import type { ChatMessage, ChatQuickAction, ChatResponse, CoachSession, MealProposal } from '../../functions/src/shared/api';
+import type { SlotStatus } from '../../functions/src/shared/meals/budget';
+import type { Macros } from '../../functions/src/shared/macros';
+import type { PlannedSlot } from '../../functions/src/shared/meals/slots';
+
+export interface ChatShortcut {
+  id: ChatQuickAction;
+  /** On the chip */
+  label: string;
+  /** What gets sent */
+  message: string;
+}
+
+const NEXT_MEAL_QUESTION: Record<PlannedSlot, string> = {
+  breakfast: '¿Qué desayuno?',
+  morning_snack: '¿Qué meriendo?',
+  lunch: '¿Qué almuerzo?',
+  afternoon_snack: '¿Qué meriendo?',
+  dinner: '¿Qué ceno?',
+};
+
+/** "Me falta proteína" shows while more than this share of the day's protein is left */
+export const LOW_PROTEIN_SHARE = 0.3;
+
+/**
+ * The advice card's shortcuts (diseno §6.1), calculated in code: "Comí fuera" always, one for the next meal still
+ * to come, "Me falta proteína" while more than ~30% is left, and "Entrené hoy" after a finished workout.
+ */
+export function chatShortcuts(input: {
+  /** computeSlotStatuses(...) of today; null without macro goals */
+  statuses: { slots: SlotStatus[]; remaining: Macros; next: PlannedSlot | null } | null;
+  goals: Macros | null | undefined;
+  trainedToday: boolean;
+}): ChatShortcut[] {
+  const shortcuts: ChatShortcut[] = [{ id: 'ate_out', label: 'Comí fuera', message: 'Comí fuera' }];
+  const next = input.statuses?.next;
+  if (next) shortcuts.push({ id: 'next_meal', label: NEXT_MEAL_QUESTION[next], message: NEXT_MEAL_QUESTION[next] });
+  const goal = input.goals?.protein ?? 0;
+  if (input.statuses && goal > 0 && input.statuses.remaining.protein > goal * LOW_PROTEIN_SHARE) {
+    shortcuts.push({ id: 'protein', label: 'Me falta proteína', message: 'Me falta proteína, ¿qué puedo comer?' });
+  }
+  if (input.trainedToday) shortcuts.push({ id: 'trained', label: 'Entrené hoy', message: 'Entrené hoy, ¿cómo ajusto mi comida?' });
+  return shortcuts;
+}
+
+export interface ChatSessionDoc extends CoachSession {
+  id: string;
+}
+
+/** A message sent and not yet in the session the screen reads */
+export interface PendingTurn {
+  text: string;
+  sentAt: number;
+  /** The server's answer, once it came (the session's snapshot may come before or after it) */
+  response?: ChatResponse;
+}
+
+export interface ChatViewMessage extends ChatMessage {
+  /** In a saved session: it can get 👍/👎 */
+  saved: boolean;
+}
+
+export interface ChatView {
+  messages: ChatViewMessage[];
+  proposals: MealProposal[];
+  /** The session the actions (feedback, proposals) go to; null before the first message */
+  sessionId: string | null;
+  /** Pive is writing */
+  waiting: boolean;
+}
+
+/** Whether the pending turn is already in the session (then the screen forgets it) */
+export function isPendingSaved(session: ChatSessionDoc | null, pending: PendingTurn | null): boolean {
+  const response = pending?.response;
+  return !!response && session?.id === response.sessionId && session.messages.some((m) => m.id === response.reply.id);
+}
+
+/**
+ * What the chat shows: the active session (today's, with a message in the last 6 h), or today's advice as the
+ * first message of the one about to start; then the message on its way and its answer until the session has it.
+ * `error` goes last, as a notice.
+ */
+export function chatView(input: {
+  /** Only if it's still active (isSessionActive) */
+  session: ChatSessionDoc | null;
+  advice?: string | null;
+  pending: PendingTurn | null;
+  error?: string | null;
+}): ChatView {
+  const { session, pending } = input;
+  const messages: ChatViewMessage[] = session
+    ? session.messages.map((m) => ({ ...m, saved: true }))
+    : input.advice?.trim()
+      ? [{ id: 'advice', role: 'assistant', text: input.advice.trim(), createdAt: 0, saved: false }]
+      : [];
+  const proposals = session ? [...session.proposals] : [];
+  let sessionId = session?.id ?? null;
+  let waiting = false;
+
+  const answered = pending?.response;
+  if (pending && !isPendingSaved(session, pending)) {
+    messages.push({ id: 'pending', role: 'user', text: pending.text, createdAt: pending.sentAt, saved: false });
+    if (answered) {
+      messages.push({ ...answered.reply, saved: false });
+      proposals.push(...answered.proposals);
+      sessionId = answered.sessionId;
+    } else {
+      waiting = true;
+    }
+  }
+  if (input.error) messages.push({ id: 'error', role: 'notice', text: input.error, createdAt: Date.now(), saved: false });
+  return { messages, proposals, sessionId, waiting };
+}
+
+/** The proposals of one of Pive's messages, in the order it made them */
+export function proposalsOf(message: ChatMessage, proposals: MealProposal[]): MealProposal[] {
+  if (!message.proposalIds?.length) return [];
+  const byId = new Map(proposals.map((p) => [p.id, p]));
+  return message.proposalIds.map((id) => byId.get(id)).filter((p): p is MealProposal => p !== undefined);
+}
+
+/** A reply as plain text: the model sometimes marks bold with ** even when asked not to */
+export const displayText = (text: string) => text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^\s*[*•]\s+/gm, '- ');

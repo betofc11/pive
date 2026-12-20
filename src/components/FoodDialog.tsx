@@ -18,7 +18,7 @@ import { useHeaderScroll } from '../../app/(tabs)/_layout';
 import { useDailyLog } from '../hooks/useDailyLog';
 import { SLOT_REASON_LABELS, slotSourceFromReason, suggestSlotForNewMeal } from '../lib/mealSlots';
 import { SlotChips } from './SlotChips';
-import type { MealSlot, SlotSource } from '../../functions/src/shared/meals/slots';
+import { isMealSlot, type MealSlot, type SlotSource } from '../../functions/src/shared/meals/slots';
 import { mealMacrosFromIngredients } from '../../functions/src/shared/ingredients';
 import { type Macros, roundMacros } from '../../functions/src/shared/macros';
 import {
@@ -37,12 +37,18 @@ const formatMacrosLine = (m: Macros) => {
 interface FoodDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  /** A saved meal, or a chat proposal: name, ingredients, macros, and optionally slot and saveAsFavorite */
   initialData?: any;
+  /** The day to log to; the header's date by default (the chat, outside the tabs, passes its own) */
+  date?: string;
+  /** After the meal is logged (before onClose) */
+  onSaved?: () => void;
 }
 
-export const FoodDialog: React.FC<FoodDialogProps> = ({ isOpen, onClose, initialData }) => {
+export const FoodDialog: React.FC<FoodDialogProps> = ({ isOpen, onClose, initialData, date, onSaved }) => {
   const { user, profile } = useAuth();
-  const { selectedDate } = useHeaderScroll();
+  const { selectedDate: headerDate } = useHeaderScroll();
+  const selectedDate = date ?? headerDate;
   // The day's meals, to suggest the slot: only read while the dialog is open
   const dayLog = useDailyLog(isOpen ? user?.uid : undefined, selectedDate);
   const [selectedImage, setSelectedImage] = useState<{ uri: string; mimeType: string } | null>(null);
@@ -88,11 +94,11 @@ export const FoodDialog: React.FC<FoodDialogProps> = ({ isOpen, onClose, initial
         setMacros(initialData.macros || null);
         setAssumptions([]);
         setMentionedSlot(null);
-        setSlotChoice(null);
+        setSlotChoice(isMealSlot(initialData.slot) ? initialData.slot : null);
         setStep('edit');
         setSelectedImage(initialData.imageUrl ? { uri: initialData.imageUrl, mimeType: 'image/jpeg' } : null);
         setDescription('');
-        setSaveAsFavorite(true);
+        setSaveAsFavorite(initialData.saveAsFavorite ?? true);
       } else {
         setStep('upload');
         setFoodName('');
@@ -287,6 +293,7 @@ export const FoodDialog: React.FC<FoodDialogProps> = ({ isOpen, onClose, initial
         console.warn('[HealthKit] Error syncing meal from FoodDialog:', err);
       });
 
+      onSaved?.();
       onClose();
       // Reset state
       setSelectedImage(null);
