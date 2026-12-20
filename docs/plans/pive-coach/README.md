@@ -125,7 +125,7 @@ La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la h
 ## Reglas para todas las fases (definición de "hecho")
 
 - [ ] Pasan `npm run lint`, `npx tsc --noEmit`, `npx tsc --noEmit -p functions` y `npm test`.
-- [ ] `npm run test:emulator` pasa si se tocaron reglas o servicios de Firestore. Si la sesión no tiene Java 21, lo verifica la CI del PR.
+- [ ] `npm run test:emulator` pasa si se tocaron reglas o servicios de Firestore. Si la sesión no tiene Java 25, se puede correr con `npx firebase-tools@14` (acepta Java 21) o lo verifica la CI del PR.
 - [ ] `npm run build` pasa si se tocó la app (es lo que despliega Vercel).
 - [ ] Toda lógica nueva que calcule algo es una **función pura con tests**.
 - [ ] Cada colección nueva tiene su regla en `firestore.rules` y un test de emulador.

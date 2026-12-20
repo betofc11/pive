@@ -129,7 +129,7 @@ Todas son HTTP `POST` y exigen el ID token de Firebase (`Authorization: Bearer �
    npm run test:emulator    # integración: transacciones, registro de uso y reglas de Firestore, contra los emuladores
    ```
    - Los tests corren en la zona horaria `America/New_York` (`jest.global-setup.js`), así que los casos de "fecha local vs UTC" y de horario de verano se prueban de verdad en cualquier máquina.
-   - `test:emulator` levanta los emuladores de Firestore y Auth (requiere **Java 21**) con el proyecto de prueba `demo-pive`, que nunca toca datos reales. Usa la misma base y las mismas `firestore.rules` que producción.
+   - `test:emulator` levanta los emuladores de Firestore y Auth (requiere **Java 25**: `firebase-tools` ya no acepta versiones anteriores) con el proyecto de prueba `demo-pive`, que nunca toca datos reales. Usa la misma base y las mismas `firestore.rules` que producción.
    - GitHub Actions (`.github/workflows/ci.yml`) corre lint, tipos y ambos tipos de tests en cada PR y en cada push a `main`.
 
 7. **Evals de IA** (opcional, con tu key; cuestan un poco): `npm run --prefix functions eval:food`. Más detalles en [`functions/evals/README.md`](functions/evals/README.md).
