@@ -8,6 +8,8 @@
 
 La **consolidación desde el chat** se construye y se prueba aquí, pero se programa en la Fase 3, cuando exista el chat.
 
+> **Actualización (2026-12-20):** la ubicación (PR B) se construyó pero quedó **apagada** con `LOCATION_ENABLED = false`, y `resolverUbicacion` no se exporta. La pospusimos para no tener que sacar la API key de Geocoding todavía. Cómo activarla: `README.md` del plan, sección "Pendiente para más adelante".
+
 | | |
 |---|---|
 | **Depende de** | Fase 0 (`shared/`, `db`, `recordUsage`) y Fase 1 (el consejo lee Firestore en el servidor; `fitPlanOptions` acepta `excludeFoods`) |

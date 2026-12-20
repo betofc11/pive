@@ -6,3 +6,6 @@ export { calcularMacrosIngredientes } from "./endpoints/calcularMacrosIngredient
 export { analizarPlanNutricional } from "./endpoints/analizarPlanNutricional";
 export { analizarComposicionCorporal } from "./endpoints/analizarComposicionCorporal";
 export { analizarPlanEntrenamiento } from "./endpoints/analizarPlanEntrenamiento";
+// Location is turned off for now (Pive Coach plan, 2026-12-20). The endpoint is ready but not exported, so deploying
+// doesn't need the GEOCODING_API_KEY secret. To turn it on: set the secret, uncomment this and LOCATION_ENABLED in the app.
+// export { resolverUbicacion } from "./endpoints/resolverUbicacion";
