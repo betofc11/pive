@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { HelpCircle } from 'lucide-react-native';
 import { Theme } from '../../theme';
 import type { UnconfirmedMeal } from '../../lib/chat';
@@ -12,10 +12,13 @@ export function MissedMealPrompt({
   meal,
   onAte,
   onSkipped,
+  style,
 }: {
   meal: UnconfirmedMeal;
   onAte: () => void;
   onSkipped: () => Promise<void>;
+  /** Spacing from what surrounds it, which depends on where it sits */
+  style?: StyleProp<ViewStyle>;
 }) {
   const [saving, setSaving] = useState(false);
 
@@ -32,7 +35,7 @@ export function MissedMealPrompt({
   };
 
   return (
-    <View style={styles.box} accessibilityLabel={`${meal.question} No está registrado.`}>
+    <View style={[styles.box, style]} accessibilityLabel={`${meal.question} No está registrado.`}>
       <View style={styles.row}>
         <HelpCircle size={16} color={Theme.colors.onSurfaceVariant} />
         <Text style={styles.text}>

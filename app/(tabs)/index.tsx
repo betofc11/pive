@@ -525,6 +525,7 @@ export default function Dashboard() {
             meal={missedMeal}
             onAte={() => openChat({ q: missedMeal.ateMessage, qa: 'ate_missed' })}
             onSkipped={skipMissedMeal}
+            style={styles.missedMeal}
           />
         )}
 
@@ -762,6 +763,9 @@ const styles = StyleSheet.create({
     marginRight: -10,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  missedMeal: {
+    marginTop: 14,
   },
   askField: {
     marginTop: 14,
