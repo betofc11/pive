@@ -43,7 +43,7 @@ Si una fase es grande, puede ir en varios PRs (cada archivo sugiere cómo partir
 | 1 · Comidas por tiempo + plan como base | `fase-1-comidas-por-tiempo.md` | Hecha (falta desplegar) | [#17](https://github.com/betofc11/pive/pull/17) | 0 |
 | 2 · Memoria + ubicación | `fase-2-memoria-ubicacion.md` | Hecha (falta desplegar). **Ubicación construida pero apagada** (pospuesta, ver abajo) | [#18](https://github.com/betofc11/pive/pull/18) | 0, 1 |
 | 3 · Chat + planes y límites | `fase-3-chat-limites.md` | Hecha (falta desplegar) | [#19](https://github.com/betofc11/pive/pull/19) | 1, 2 |
-| 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | En curso | — | 0 (2 y 3 opcionales) |
+| 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | Hecha (falta desplegar) | rama `claude/sleepy-cannon-s81bpw` | 0 (2 y 3 opcionales) |
 | 5 · Apple Health | `fase-5-apple-health.md` | Pendiente (requiere app nativa) | — | 4 |
 
 Estados posibles: **Pendiente**, **En curso**, **Hecha**, **Bloqueada** (con el motivo).
@@ -111,7 +111,11 @@ La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la h
 | Chat (servidor) | endpoints `chatPive` y `chatPiveAccion`; sesiones (`session.ts`: `canReuseSession`, `planSummary`, `buildChatContents`…), herramientas (`tools.ts`: `TOOLS`, `createChatTools`, `TOOL_LIMITS`; `proposePlanOption` usa `choosePlanFit` de `shared/meals/planFit.ts`), ciclo (`loop.ts`: `runToolLoop`), Firestore (`store.ts`); prompt `CHAT_INSTRUCTION` | `functions/src/chat/`, `functions/src/ai/tasks/chat.ts` | 3 |
 | Chat (compartido) | `SESSION_IDLE_MS`, `isSessionActive` | `functions/src/shared/chat.ts` | 3 |
 | Chat en la app | `chatShortcuts`, `chatView`, `proposalsOf`, `useLatestChatSession`, `useTrainedToday`, `sendChatMessage`, `sendChatAction`; componentes `ChatMessageList`, `ChatInput`, `ProposalCard`, `NoticeBubble` | `src/lib/chat.ts`, `src/hooks/`, `src/services/geminiService.ts`, `src/components/chat/`, `app/chat.tsx` | 3 |
-| Rutinas v2 | `WorkoutBlock` (`strength`, `run`, `mobility`), `normalizeWorkoutDay`, endpoint `generarPlanEntrenamiento` | `functions/src/shared/workouts/` | 4 |
+| Rutinas v2 (datos) | `WorkoutBlock` (`strength`, `run`, `mobility`), `RunType`, `RUN_TYPE_LABELS`, `ActiveBlock`, `RunResult`, `WorkoutSummary`; adaptadores `normalizeWorkoutDay(s)`, `normalizeActiveSession`, `normalizeWorkoutBlock`, `normalizeRunResult`, `normalizePace`; `summarizeSession`, `sessionHasProgress`, `formatWorkoutSummary`, `describeRunTarget` | `functions/src/shared/workouts/types.ts` | 4 |
+| Rutinas en la app | `buildSession`, `toggleExercise`, `markBlock`, `completedFromSession`, `buildManualRun`, `runResultFromInputs`, `parseDurationMin`, `recentDateKeys`; servicio `toggleExerciseDone(block, ex)`, `setBlockDone`, `logManualRun`; `workoutDetail` | `src/lib/workouts.ts`, `src/services/workoutService.ts`, `src/lib/activity.ts` | 4 |
+| Generador de rutinas | endpoint `generarPlanEntrenamiento`; `RoutineRequest`, `RoutineResponse`, `RoutineSuggestion` (contratos); `validateRoutineRequest`, `buildRoutinePrompt`, `normalizeRoutine`, `bestRecordLines`, `routineMemoryLines`, `parseRoutineSuggestion`, `ROUTINE_INSTRUCTION`; extractor `normalizePlanDays` | `functions/src/endpoints/`, `functions/src/ai/tasks/routine.ts`, `functions/src/ai/tasks/workoutPlan.ts`, `functions/src/shared/api.ts` | 4 |
+| Generador en la app | `RoutineGenerator`, `DayBlocks`, `ActiveBlockCard`, `RunResultFields`, `ManualRunDialog`, `OptionChips`; `routineRequestFromForm`, `routineFormFromParams`, `routineSuggestionParams`; `generateRoutine` | `src/components/coach/`, `src/lib/routineForm.ts`, `src/services/geminiService.ts` | 4 |
+| Herramienta del chat | `openRoutineGenerator` → `ChatMessage.routineSuggestion` → botón "Abrir el generador" → `/coach?generate=…` | `functions/src/chat/tools.ts`, `src/components/chat/ChatMessageList.tsx`, `app/(tabs)/coach.tsx` | 4 |
 
 ### Firestore
 
@@ -343,6 +347,27 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
 - **Notas para la fase 3:**
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
+
+### 2026-12-20 · Fase 4 · Rutinas híbridas
+- **Qué se hizo:**
+  - **PR A (datos y sesión):** tipos v2 en `shared/workouts/types.ts` con adaptadores: los planes y sesiones viejos (`exercises`) se leen como un bloque de fuerza, sin migrar. `workoutService` crea sesiones con bloques, marca ejercicios por bloque y bloques de carrera o movilidad (con resultado opcional), y `finishWorkoutSession` guarda `blocks`, `summary` y `source: 'app'`. `logManualRun` guarda una carrera suelta (`source: 'manual'`). El historial del perfil y `getTraining` del chat usan el resumen ("4/5 ejercicios · 5 km").
+  - **PR B (extractor y generador):** `TRAINING_RULES` suma los principios híbridos de diseno §8, con un comentario de que hay que validarlos con un entrenador. El extractor devuelve bloques. `generarPlanEntrenamiento` (modelo pesado, 120 s) arma una semana con el formulario, la memoria (lesiones, horario, equipo) y la mejor marca por ejercicio; cuenta contra `routine` por mes y registra uso `routine`. En el Coach: ✨ "Generar rutina" → formulario → vista previa → [Guardar] (confirma si reemplaza la rutina) o [Ajustar].
+  - **PR C (UI):** los días del plan muestran tarjetas de fuerza, carrera y movilidad; la sesión activa tiene [Hecho] en carrera (con km, tiempo y RPE opcionales) y movilidad; "Registrar actividad suelta" (día de los últimos 7, tipo, distancia o tiempo, RPE). Herramienta `openRoutineGenerator`: el chat deja el formulario prellenado y la app muestra "Abrir el generador".
+  - Se corrieron lint, los dos `tsc`, `npm test` (557), `npm run test:emulator` (56, con `npx firebase-tools@14`), `npm run build` y el build de Functions. **La UI se vio en Chromium** (iPhone 13) contra los emuladores, con el parche local de siempre (no se commiteó): una sesión vieja en curso, un día mixto marcado con resultado, el historial, la actividad suelta y el generador prellenado por URL, con la respuesta de `generarPlanEntrenamiento` simulada en Playwright. **No se probó con Gemini** (no hay key en la nube): ni el extractor con bloques ni el generador real ni la herramienta del chat.
+- **Desviaciones del plan (y por qué):**
+  - **Un solo PR para A, B y C** (la sesión solo empuja a una rama); los commits van separados.
+  - **Compatibilidad hacia atrás:** el historial nuevo repite los ejercicios de fuerza en `exercises`, y `analizarPlanEntrenamiento` repite en cada día sus ejercicios en `exercises` (`WorkoutPlanDay`). Así una PWA vieja no se rompe entre el deploy de Functions y el de la app. La app guarda solo `blocks`. Se puede quitar cuando no queden PWAs viejas.
+  - **Sin transacción al marcar:** la sesión se escribe entera desde lo que ve la app, como antes, para que funcione sin señal en el gimnasio (una transacción falla offline). Por lo mismo, [Hecho] y "Guardar" de la actividad suelta no esperan al servidor.
+  - **"Hecho" sin datos cuenta lo planeado** en el resumen (km y minutos del bloque).
+  - **El generador lista solo los días de entrenamiento** (sin descansos), en el orden en que se hacen; `rationale` dice cómo repartirlos. La vista previa no se guarda en ningún lado.
+  - **Contrato nuevo:** `ChatMessage.routineSuggestion` (opcional) y `RoutineSuggestion`. El botón navega a `/coach` con los parámetros; el Coach los lee y los borra.
+  - **UI:** decimales con coma en pantalla (`formatWorkoutSummary` y `describeRunTarget` aceptan la marca decimal; para el modelo siguen con punto). La actividad del perfil dice "Rutina de Entrenamiento Guardada" (antes "Subida": ahora también puede ser generada) y "Actividad Registrada" para las carreras sueltas.
+  - **Nada de reglas ni índices nuevos:** `workoutHistory` ya tenía su regla; se sumaron tests de emulador del flujo con bloques y de la actividad suelta.
+- **Deploy:** Functions primero (`npm run deploy:functions`: hay endpoint nuevo y cambia el extractor), luego el merge (Vercel). No hay reglas ni índices que desplegar.
+- **Notas para la fase 5:**
+  - **Formato a importar:** un `CompletedWorkout` en `users/{uid}/workoutHistory/{id}` con `source: 'healthkit'`, `externalId` (el UUID de HealthKit) para no importarlo dos veces (usa un id de documento derivado de él, por ejemplo `hk-<uuid>`, y `set` sin merge), `dayName` (por ejemplo `MANUAL_RUN_NAMES[runType]` o el nombre de la actividad), `startedAt`, `finishedAt`, `date`, `exercises: []`, `blocks: [{ kind: 'run', runType, done: true, result: { distanceKm, durationMin } }]` y `summary` de `summarizeSession`. `buildManualRun` (`src/lib/workouts.ts`) ya arma casi lo mismo: conviene una variante que reciba las horas reales.
+  - `getTraining` y el historial no distinguen `healthkit` de `app`: si hace falta, tratarlo como `manual` (no es un día del plan).
+  - El tipo de carrera no viene en HealthKit: `easy` por defecto, o inferirlo del ritmo.
 
 ### 2026-12-20 · Fase 3 · Ajustes tras la primera prueba real · PR [#20](https://github.com/betofc11/pive/pull/20)
 - **Qué pasó:** con "¿Qué desayuno?", Pive recomendó el omelette como "Opción 1" (en el plan es la 3), le sumó 30 g de pechuga de pollo y dijo "aquí te lo dejo listo para que lo registres", pero no salió la tarjeta.
