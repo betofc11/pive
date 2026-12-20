@@ -3,6 +3,7 @@ import { INGREDIENT_UNITS } from "../shared/ingredients";
 import { MEAL_SLOTS, PLANNED_SLOTS } from "../shared/meals/slots";
 import { MEMORY_CATEGORIES } from "../shared/memory/memory";
 import { MUSCLE_GROUPS } from "../shared/workouts/exercises";
+import { RUN_TYPES } from "../shared/workouts/types";
 
 // Response schemas for Gemini's structured output. The code still validates and normalizes every response
 // (ai/tasks/*): a schema guides the model, it doesn't guarantee the values.
@@ -173,36 +174,76 @@ export const BODY_COMPOSITION_SCHEMA: Schema = {
   required: ["weight", "measuredAt"],
 };
 
+const EXERCISE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    name: { type: Type.STRING, description: "Nombre del ejercicio en español" },
+    sets: { type: Type.STRING, description: "Series" },
+    reps: { type: Type.STRING, description: "Repeticiones o tiempo (\"8-12\", \"30 s\")" },
+    description: { type: Type.STRING, description: "Breve descripción de técnica" },
+    muscleGroups: { type: Type.ARRAY, items: enumOf(MUSCLE_GROUPS) },
+  },
+  required: ["name", "sets", "reps", "description", "muscleGroups"],
+};
+
+/** One block of a day. Flat, since a schema can't express the union: the fields of each kind, the rest null */
+const WORKOUT_BLOCK_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    kind: enumOf(["strength", "run", "mobility"], { description: "strength: ejercicios de fuerza; run: carrera; mobility: movilidad o estiramientos" }),
+    exercises: { type: Type.ARRAY, nullable: true, items: EXERCISE_SCHEMA, description: "Solo en strength" },
+    runType: enumOf(RUN_TYPES, { nullable: true, description: "Solo en run. easy: suave; tempo; intervals: intervalos o series; long: largo" }),
+    durationMin: { type: Type.NUMBER, nullable: true, description: "Minutos (run y mobility)" },
+    distanceKm: { type: Type.NUMBER, nullable: true, description: "Solo en run" },
+    targetPace: { type: Type.STRING, nullable: true, description: "Solo en run, como \"5:30/km\"" },
+    zone: { type: Type.INTEGER, nullable: true, description: "Solo en run: zona de frecuencia cardiaca 1-5" },
+    intervals: {
+      type: Type.OBJECT,
+      nullable: true,
+      description: "Solo en run de intervalos",
+      properties: {
+        reps: { type: Type.INTEGER },
+        work: { type: Type.STRING, description: "\"400 m\" o \"3 min\"" },
+        rest: { type: Type.STRING, description: "\"90 s\" o \"2 min trotando\"" },
+      },
+      required: ["reps", "work", "rest"],
+    },
+    notes: { type: Type.STRING, nullable: true, description: "Indicación breve (calentamiento, terreno, qué estirar)" },
+  },
+  required: ["kind"],
+};
+
+const WORKOUT_DAYS_SCHEMA: Schema = {
+  type: Type.ARRAY,
+  items: {
+    type: Type.OBJECT,
+    properties: {
+      name: { type: Type.STRING, description: "Ej. Día 1: Fuerza + carrera suave" },
+      blocks: { type: Type.ARRAY, items: WORKOUT_BLOCK_SCHEMA, description: "En el orden en que se hacen. Vacío en un día de descanso" },
+    },
+    required: ["name", "blocks"],
+  },
+};
+
+/** A workout plan extracted from files (analizarPlanEntrenamiento) */
 export const WORKOUT_PLAN_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
     name: { type: Type.STRING },
-    days: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          name: { type: Type.STRING, description: "Ej. Día 1: Push" },
-          exercises: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                name: { type: Type.STRING, description: "Nombre del ejercicio en español" },
-                sets: { type: Type.STRING, description: "Series" },
-                reps: { type: Type.STRING, description: "Repeticiones" },
-                description: { type: Type.STRING, description: "Breve descripción de técnica" },
-                muscleGroups: { type: Type.ARRAY, items: enumOf(MUSCLE_GROUPS) },
-              },
-              required: ["name", "sets", "reps", "description", "muscleGroups"],
-            },
-          },
-        },
-        required: ["name", "exercises"],
-      },
-    },
+    days: WORKOUT_DAYS_SCHEMA,
   },
   required: ["name", "days"],
+};
+
+/** A generated week (generarPlanEntrenamiento) */
+export const ROUTINE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    name: { type: Type.STRING, description: "Nombre corto de la rutina, ej. \"10k + fuerza · 4 días\"" },
+    days: WORKOUT_DAYS_SCHEMA,
+    rationale: { type: Type.STRING, description: "Por qué la semana se ve así, en 2 o 3 frases, tratando de tú" },
+  },
+  required: ["name", "days", "rationale"],
 };
 
 /** Memory consolidation: what to create, update, confirm or delete. Flat, since a schema can't express the union */

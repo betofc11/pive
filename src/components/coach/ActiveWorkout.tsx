@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable } from 'react-native';
 import { ChevronDown, ChevronUp, Play, Clock, Check, ExternalLink, Trophy, Plus, Square } from 'lucide-react-native';
 import { Theme } from '../../theme';
-import { ActiveExercise, ActiveWorkoutSession, StrengthRecord } from '../../types';
+import { ActiveExercise, ActiveWorkoutSessionV2, StrengthRecord } from '../../types';
+import type { RunResult } from '../../../functions/src/shared/workouts/types';
+import { ActiveBlockCard } from './ActiveBlockCard';
 import { openYouTubeSearch } from '../../lib/youtube';
 import { RecordDialog } from '../RecordDialog';
 import { Skeleton } from '../Skeleton';
@@ -165,16 +167,17 @@ function ExerciseCard({ exercise, isExpanded, personalRecord, onToggleDone, onTo
 }
 
 interface ActiveWorkoutProps {
-  session: ActiveWorkoutSession;
+  session: ActiveWorkoutSessionV2;
   // Heaviest record per exercise, keyed by the exercise name in lowercase
   personalRecords: Record<string, StrengthRecord>;
   userId?: string;
-  onToggleExercise: (index: number) => void;
+  onToggleExercise: (blockIndex: number, exerciseIndex: number) => void;
+  onSetBlockDone: (blockIndex: number, done: boolean, result?: RunResult) => Promise<void>;
   onFinish: () => void;
 }
 
-/** The workout in progress: timer, exercises to check off and their personal records. */
-export function ActiveWorkout({ session, personalRecords, userId, onToggleExercise, onFinish }: ActiveWorkoutProps) {
+/** The workout in progress: timer, its blocks in order (exercises to check off with their records, runs, mobility). */
+export function ActiveWorkout({ session, personalRecords, userId, onToggleExercise, onSetBlockDone, onFinish }: ActiveWorkoutProps) {
   const elapsedTime = useElapsedTime(session.startedAt);
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({});
   const [isRecordDialogOpen, setIsRecordDialogOpen] = useState(false);
@@ -218,6 +221,8 @@ export function ActiveWorkout({ session, personalRecords, userId, onToggleExerci
           <Pressable
             style={styles.finishHeaderBtn}
             onPress={onFinish}
+            accessibilityRole="button"
+            accessibilityLabel="Terminar entrenamiento"
           >
             <Square size={12} color="#ffffff" fill="#ffffff" />
             <Text style={styles.finishHeaderBtnText}>Terminar</Text>
@@ -231,20 +236,24 @@ export function ActiveWorkout({ session, personalRecords, userId, onToggleExerci
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.exercisesList}>
-          {session.exercises.map((exercise, idx) => {
-            const personalRecord = personalRecords[exercise.name.toLowerCase().trim()];
-            return (
-              <ExerciseCard
-                key={idx}
-                exercise={exercise}
-                isExpanded={!!expandedExercises[exercise.name]}
-                personalRecord={personalRecord}
-                onToggleDone={() => onToggleExercise(idx)}
-                onToggleExpand={() => toggleExerciseExpand(exercise.name)}
-                onAddRecord={() => openRecordDialog(exercise, personalRecord)}
-              />
-            );
-          })}
+          {session.blocks.map((block, blockIdx) =>
+            block.kind !== 'strength'
+              ? <ActiveBlockCard key={blockIdx} block={block} onSetDone={(done, result) => onSetBlockDone(blockIdx, done, result)} />
+              : block.exercises.map((exercise, idx) => {
+                  const personalRecord = personalRecords[exercise.name.toLowerCase().trim()];
+                  return (
+                    <ExerciseCard
+                      key={`${blockIdx}-${idx}`}
+                      exercise={exercise}
+                      isExpanded={!!expandedExercises[exercise.name]}
+                      personalRecord={personalRecord}
+                      onToggleDone={() => onToggleExercise(blockIdx, idx)}
+                      onToggleExpand={() => toggleExerciseExpand(exercise.name)}
+                      onAddRecord={() => openRecordDialog(exercise, personalRecord)}
+                    />
+                  );
+                }),
+          )}
         </View>
 
       </ScrollView>

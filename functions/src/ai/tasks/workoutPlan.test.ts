@@ -43,3 +43,41 @@ describe('normalizeWorkoutPlan', () => {
     expect(plan.days.map((day) => day.name)).toEqual(['Día 1: Push', 'Día 2', 'Descanso']);
   });
 });
+
+describe('normalizeWorkoutPlan with blocks', () => {
+  const plan = normalizeWorkoutPlan({
+    name: '10k + fuerza',
+    days: [
+      {
+        name: 'Día 1: Pierna + suave',
+        blocks: [
+          { kind: 'strength', exercises: [{ name: 'squat', sets: 4, reps: '6', description: '', muscleGroups: ['Piernas'] }], runType: null, durationMin: null },
+          { kind: 'run', runType: 'easy', durationMin: 30, distanceKm: null, targetPace: '6:00', zone: 2, intervals: null, notes: null },
+          { kind: 'mobility', durationMin: null },
+          { kind: 'swim', durationMin: 20 },
+        ],
+      },
+      { name: 'Día 2: Series', blocks: [{ kind: 'run', runType: 'intervals', intervals: { reps: 6, work: '400 m', rest: '90 s' } }] },
+      { name: 'Descanso', blocks: [] },
+    ],
+  });
+
+  it('keeps the known blocks, cleaned, and canonical names', () => {
+    expect(plan.days[0].blocks).toEqual([
+      { kind: 'strength', exercises: [{ name: 'Sentadilla', sets: '4', reps: '6', description: '', muscleGroups: ['Piernas'] }] },
+      { kind: 'run', runType: 'easy', durationMin: 30, targetPace: '6:00/km', zone: 2 },
+    ]);
+    expect(plan.days[1].blocks).toEqual([{ kind: 'run', runType: 'intervals', intervals: { reps: 6, work: '400 m', rest: '90 s' } }]);
+    expect(plan.days[2]).toEqual({ name: 'Descanso', blocks: [], exercises: [] });
+  });
+
+  it('repeats the strength exercises as `exercises` for apps before phase 4', () => {
+    expect(plan.days[0].exercises.map((e) => e.name)).toEqual(['Sentadilla']);
+    expect(plan.days[1].exercises).toEqual([]);
+  });
+
+  it('the instruction asks for blocks', () => {
+    expect(WORKOUT_PLAN_INSTRUCTION).toMatch(/strength/);
+    expect(WORKOUT_PLAN_INSTRUCTION).toMatch(/mobility/);
+  });
+});

@@ -193,9 +193,9 @@ npm run test:emulator
 
 ## Al terminar
 
-- [ ] `README.md` de la raíz: endpoint `generarPlanEntrenamiento`.
-- [ ] `docs/plans/pive-coach/README.md`: estado, PRs y bitácora.
-- [ ] Notas para la Fase 5: el formato de `CompletedWorkout` con `externalId`.
+- [x] `README.md` de la raíz: endpoint `generarPlanEntrenamiento`.
+- [x] `docs/plans/pive-coach/README.md`: estado, PRs y bitácora.
+- [x] Notas para la Fase 5: el formato de `CompletedWorkout` con `externalId`.
 
 ---
 

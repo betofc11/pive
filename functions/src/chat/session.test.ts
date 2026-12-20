@@ -210,3 +210,11 @@ it('parseCoachSession tolerates old or broken documents', () => {
   expect(parsed.proposals).toEqual([expect.objectContaining({ id: 'p', status: 'pending', ingredients: [] })]);
   expect(parsed.consolidated).toBe(false);
 });
+
+it("parseCoachSession keeps a reply's routine suggestion, cleaned", () => {
+  const parsed = parseCoachSession({
+    localDate: '2026-12-20',
+    messages: [{ id: 'a', role: 'assistant', text: 'Te dejé el generador listo', createdAt: 1, routineSuggestion: { goal: '10k', daysPerWeek: 4, level: 'pro' } }],
+  });
+  expect(parsed?.messages[0].routineSuggestion).toEqual({ goal: '10k', daysPerWeek: 4 });
+});

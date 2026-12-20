@@ -12,6 +12,8 @@ import type {
   FoodAnalysis,
   IngredientsMacros,
   NutritionPlanAnalysis,
+  RoutineRequest,
+  RoutineResponse,
   WorkoutPlanAnalysis,
 } from '../../functions/src/shared/api';
 import type { IngredientWithMacros } from '../../functions/src/shared/ingredients';
@@ -112,6 +114,11 @@ export const analyzeBodyComposition = async (input: FileInput) => {
 
 export const analyzeWorkoutPlan = async (input: { files: FileInput[] }) => {
   return await callCloudFunction<WorkoutPlanAnalysis>('analizarPlanEntrenamiento', input);
+};
+
+/** A week of training from the generator's form: a preview, not saved. Throws LimitReachedError past the month's routines */
+export const generateRoutine = async (request: RoutineRequest) => {
+  return await callCloudFunction<RoutineResponse>('generarPlanEntrenamiento', request);
 };
 
 /**

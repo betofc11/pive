@@ -1,45 +1,55 @@
 // Extract a workout plan. Pure (no SDK imports), so the root Jest can test it.
 import { TRAINING_RULES } from "../prompts/training";
-import type { WorkoutPlanAnalysis, WorkoutPlanExercise } from "../../shared/api";
+import type { WorkoutPlanAnalysis, WorkoutPlanDay, WorkoutPlanExercise } from "../../shared/api";
 import { canonicalExerciseName, isMuscleGroup } from "../../shared/workouts/exercises";
-import { asArray, asObject, asText } from "./normalize";
+import { normalizeWorkoutDays, type WorkoutBlock, type WorkoutExercise } from "../../shared/workouts/types";
+import { asObject, asText } from "./normalize";
 
 const WORKOUT_PLAN_TASK = `# Tu tarea: extraer una rutina de entrenamiento
 Analiza esta rutina de entrenamiento (puede ser una o varias fotos, capturas de pantalla, archivos de texto o PDFs).
-Extrae la rutina dividida en días de entrenamiento de forma estructurada.
-- Si algún día no tiene un nombre claro, genera un nombre descriptivo en español (ej: "Día 1: Push", "Día 2: Pull", "Día 3: Piernas").
-- Para cada ejercicio, extrae el nombre, el número de series (sets), las repeticiones (reps), una breve descripción de la técnica en español (máximo 1 frase) y los grupos musculares que trabaja.`;
+Extrae la rutina dividida en días, y cada día en bloques, en el orden en que se hacen:
+- strength: los ejercicios de fuerza, con el nombre, las series (sets), las repeticiones (reps), una breve descripción de la técnica en español (máximo 1 frase) y los grupos musculares que trabaja.
+- run: una carrera, con su tipo (easy: suave o rodaje; tempo; intervals: series o intervalos; long: largo), y lo que diga la rutina de duración, distancia, ritmo, zona e intervalos (repeticiones, trabajo y descanso).
+- mobility: movilidad, estiramientos o yoga, con sus minutos (si no los dice, estima 10).
+- Si algún día no tiene un nombre claro, genera un nombre descriptivo en español (ej: "Día 1: Push", "Día 2: Carrera suave", "Día 3: Piernas").
+- No inventes lo que la rutina no dice: deja en null los datos de carrera que no aparecen.
+- Un día de descanso que la rutina lista va con sus bloques vacíos.`;
 
 export const WORKOUT_PLAN_INSTRUCTION = `${TRAINING_RULES}\n\n${WORKOUT_PLAN_TASK}`;
 
-// Sets and reps are text ("4", "8-12", "Al fallo"), but a model can return them as numbers
-const asCount = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? String(value) : asText(value));
-
-const normalizeExercise = (value: unknown): WorkoutPlanExercise | null => {
-  const raw = asObject(value);
-  const name = canonicalExerciseName(asText(raw.name));
+const toPlanExercise = (exercise: WorkoutExercise): WorkoutPlanExercise | null => {
+  const name = canonicalExerciseName(exercise.name);
   if (!name) return null;
   return {
     name,
-    sets: asCount(raw.sets),
-    reps: asCount(raw.reps),
-    description: asText(raw.description),
-    muscleGroups: [...new Set(asArray(raw.muscleGroups).filter(isMuscleGroup))],
+    sets: exercise.sets,
+    reps: exercise.reps,
+    description: exercise.description,
+    muscleGroups: [...new Set((exercise.muscleGroups ?? []).filter(isMuscleGroup))],
   };
 };
 
+/**
+ * The days the model wrote, with blocks: unknown blocks dropped, canonical exercise names, muscle groups from the
+ * list and no youtubeUrl. A day the model wrote in the old format (`exercises`) becomes one strength block. Each day
+ * also carries its strength exercises as `exercises`, for apps before phase 4.
+ */
+export function normalizePlanDays(days: unknown): WorkoutPlanDay[] {
+  return normalizeWorkoutDays(days).map((day) => {
+    const blocks = day.blocks
+      .map((block): WorkoutBlock | null => {
+        if (block.kind !== "strength") return block;
+        const exercises = block.exercises.map(toPlanExercise).filter((e): e is WorkoutPlanExercise => e !== null);
+        return exercises.length > 0 ? { kind: "strength", exercises } : null;
+      })
+      .filter((b): b is WorkoutBlock => b !== null);
+    const exercises = blocks.flatMap((b) => (b.kind === "strength" ? (b.exercises as WorkoutPlanExercise[]) : []));
+    // A day without blocks is kept: it can be a rest day the plan lists on purpose
+    return { name: day.name, blocks, exercises };
+  });
+}
+
 export function normalizeWorkoutPlan(rawValue: unknown): WorkoutPlanAnalysis {
   const raw = asObject(rawValue);
-  return {
-    name: asText(raw.name, "Mi rutina"),
-    days: asArray(raw.days)
-      .map((value, index) => {
-        const day = asObject(value);
-        const exercises = asArray(day.exercises)
-          .map(normalizeExercise)
-          .filter((exercise): exercise is WorkoutPlanExercise => exercise !== null);
-        // A day without exercises is kept: it can be a rest day the plan lists on purpose
-        return { name: asText(day.name, `Día ${index + 1}`), exercises };
-      }),
-  };
+  return { name: asText(raw.name, "Mi rutina"), days: normalizePlanDays(raw.days) };
 }

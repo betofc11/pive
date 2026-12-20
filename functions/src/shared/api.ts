@@ -5,6 +5,7 @@ import type { IngredientWithMacros } from './ingredients';
 import type { Macros } from './macros';
 import type { MealSlot, PlannedSlot } from './meals/slots';
 import type { MuscleGroup } from './workouts/exercises';
+import type { WorkoutDayV2 } from './workouts/types';
 
 /** A meal ready to log from the advice ("Registrar así"), calculated in code from the plan */
 export interface AdviceProposal {
@@ -100,10 +101,57 @@ export interface WorkoutPlanExercise {
   muscleGroups: MuscleGroup[];
 }
 
-/** analizarPlanEntrenamiento response. No youtubeUrl: the app searches YouTube by the exercise name. */
+/**
+ * A plan day from the extractor or the generator, with blocks. Strength exercises have canonical names and muscle
+ * groups from MUSCLE_GROUPS.
+ */
+export interface WorkoutPlanDay extends WorkoutDayV2 {
+  /**
+   * The strength exercises again, for apps from before phase 4 (they only read `exercises`). The app saves `blocks`
+   * only. Remove it once no installed PWA is older than phase 4.
+   */
+  exercises: WorkoutPlanExercise[];
+}
+
+/** analizarPlanEntrenamiento response (blocks since phase 4). No youtubeUrl: the app searches YouTube by name. */
 export interface WorkoutPlanAnalysis {
   name: string;
-  days: { name: string; exercises: WorkoutPlanExercise[] }[];
+  days: WorkoutPlanDay[];
+}
+
+export const ROUTINE_GOALS = ['strength', '5k', '10k', 'half', 'mixed'] as const;
+export type RoutineGoal = (typeof ROUTINE_GOALS)[number];
+export const ROUTINE_LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
+export type RoutineLevel = (typeof ROUTINE_LEVELS)[number];
+
+/** generarPlanEntrenamiento request (since phase 4): the generator's form */
+export interface RoutineRequest {
+  goal: RoutineGoal;
+  /** 2–7 */
+  daysPerWeek: number;
+  /** 20–180 */
+  minutesPerSession: number;
+  level: RoutineLevel;
+  currentRunKmPerWeek?: number;
+  /** "5:45/km" */
+  easyPace?: string;
+  /** Free text, ≤ 300 characters */
+  notes?: string;
+}
+
+/** What the chat suggests for the generator (openRoutineGenerator): any field of the form, already validated */
+export type RoutineSuggestion = Partial<RoutineRequest>;
+
+/**
+ * generarPlanEntrenamiento response: a preview, not saved (the app saves it with saveWorkoutPlan). The server adds
+ * the injuries, schedule and equipment from the memory and the best record per exercise. 429 with
+ * { code: 'limit_reached', feature: 'routine' } past the plan's routines per month.
+ */
+export interface RoutineResponse {
+  name: string;
+  days: WorkoutDayV2[];
+  /** Why the week looks like this, in 2–3 sentences */
+  rationale: string;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -133,6 +181,8 @@ export interface ChatMessage {
   feedback?: 'up' | 'down';
   /** Pive's message: the proposals it made (in CoachSession.proposals), shown under it */
   proposalIds?: string[];
+  /** Pive's message (since phase 4): the routine generator's form, prefilled; the app shows "Abrir el generador" */
+  routineSuggestion?: RoutineSuggestion;
 }
 
 /** A meal ready to log from the chat. Its macros are the sum of its ingredients, calculated in code */

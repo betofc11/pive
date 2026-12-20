@@ -1,56 +1,59 @@
-import { doc, updateDoc, writeBatch } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
-import { ActiveWorkoutSession, CompletedWorkout, WorkoutDay } from '../types';
+import { normalizeWorkoutDays, type RunResult, sessionHasProgress, type StoredWorkoutDay } from '../../functions/src/shared/workouts/types';
+import { buildManualRun, buildSession, completedFromSession, markBlock, toggleExercise, type ManualRunInput } from '../lib/workouts';
+import { ActiveWorkoutSessionV2, WorkoutDayV2 } from '../types';
+
+// The session is written whole from what the app shows (no transaction), so checking things off keeps working
+// offline at the gym: Firestore queues the write.
 
 const getUserRef = (uid: string) => doc(db, 'users', uid);
 
-export const saveWorkoutPlan = (uid: string, plan: { name?: string; days: WorkoutDay[] }) =>
+/** Saves an analyzed or generated plan. Days saved before phase 4 (with `exercises`) are saved as blocks */
+export const saveWorkoutPlan = (uid: string, plan: { name?: string; days: StoredWorkoutDay[] }) =>
   updateDoc(getUserRef(uid), {
     workoutPlan: {
       name: plan.name || 'Plan de Entrenamiento Extraído',
-      days: plan.days,
+      days: normalizeWorkoutDays(plan.days),
       extractedAt: Date.now(),
     },
   });
 
-export const startWorkoutSession = (uid: string, day: WorkoutDay) =>
-  updateDoc(getUserRef(uid), {
-    activeWorkoutSession: {
-      dayName: day.name,
-      startedAt: Date.now(),
-      exercises: day.exercises.map((ex) => ({ ...ex, done: false })),
-    },
-  });
+export const startWorkoutSession = (uid: string, day: WorkoutDayV2) =>
+  updateDoc(getUserRef(uid), { activeWorkoutSession: buildSession(day, Date.now()) });
 
-export const toggleExerciseDone = (uid: string, session: ActiveWorkoutSession, index: number) => {
-  const exercises = [...session.exercises];
-  exercises[index] = { ...exercises[index], done: !exercises[index].done };
-  return updateDoc(getUserRef(uid), { activeWorkoutSession: { ...session, exercises } });
-};
+const saveSession = (uid: string, session: ActiveWorkoutSessionV2) => updateDoc(getUserRef(uid), { activeWorkoutSession: session });
+
+/** Checks or unchecks an exercise of a strength block */
+export const toggleExerciseDone = (uid: string, session: ActiveWorkoutSessionV2, blockIndex: number, exerciseIndex: number) =>
+  saveSession(uid, toggleExercise(session, blockIndex, exerciseIndex));
+
+/** Marks a run or mobility block done (a run with its optional result) or not done */
+export const setBlockDone = (uid: string, session: ActiveWorkoutSessionV2, blockIndex: number, done: boolean, result?: RunResult) =>
+  saveSession(uid, markBlock(session, blockIndex, done, result));
 
 /**
- * Ends the session and, if any exercise was done, saves it to the workout history.
+ * Ends the session and, if anything was done, saves it to the workout history with its summary.
  * Returns whether it was saved.
  */
-export const finishWorkoutSession = async (uid: string, session: ActiveWorkoutSession) => {
+export const finishWorkoutSession = async (uid: string, session: ActiveWorkoutSessionV2) => {
   const batch = writeBatch(db);
   batch.update(getUserRef(uid), { activeWorkoutSession: null });
 
-  const saved = session.exercises.some((ex) => ex.done);
+  const saved = sessionHasProgress(session);
   if (saved) {
-    // Keyed by the start time, so finishing the same session twice saves it once
-    const id = String(session.startedAt);
-    const finishedAt = Date.now();
-    const workout: CompletedWorkout = {
-      ...session,
-      id,
-      userId: uid,
-      finishedAt,
-      date: new Date(finishedAt).toISOString(),
-    };
-    batch.set(doc(db, `users/${uid}/workoutHistory`, id), workout);
+    const workout = completedFromSession(uid, session, Date.now());
+    batch.set(doc(db, `users/${uid}/workoutHistory`, workout.id), workout);
   }
 
   await batch.commit();
   return saved;
+};
+
+/** Saves a run that wasn't in the plan to the history (source 'manual'). Throws if the input isn't valid */
+export const logManualRun = async (uid: string, input: ManualRunInput) => {
+  const workout = buildManualRun(uid, input);
+  if (!workout) throw new Error('Invalid manual run');
+  await setDoc(doc(db, `users/${uid}/workoutHistory`, workout.id), workout);
+  return workout;
 };

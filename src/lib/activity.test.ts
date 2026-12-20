@@ -1,5 +1,5 @@
 // Runs in America/New_York (see jest.global-setup.js)
-import { buildActivityItems, formatActivityTime, formatDuration, MAX_ACTIVITY_ITEMS } from './activity';
+import { buildActivityItems, formatActivityTime, formatDuration, MAX_ACTIVITY_ITEMS, workoutDetail } from './activity';
 import { BodyMetricsHistory, CompletedWorkout, StrengthRecord } from '../types';
 
 const metrics = (id: string, date: string, weight: number): BodyMetricsHistory => ({
@@ -34,7 +34,7 @@ describe('buildActivityItems', () => {
       ['record', 'Nuevo Récord · Press de Banca 80 kg'],
       ['metrics', 'Composición Actualizada · 77,4 kg'],
       ['nutritionPlan', 'Plan Nutricional Subido'],
-      ['workoutPlan', 'Rutina de Entrenamiento Subida'],
+      ['workoutPlan', 'Rutina de Entrenamiento Guardada'],
     ]);
   });
 
@@ -53,6 +53,32 @@ describe('buildActivityItems', () => {
   it("shows a finished workout's duration and how many exercises were done", () => {
     const [item] = buildActivityItems([], [], [workout('2026-10-20T12:00:00.000Z', 52, [true, true, false])], null);
     expect(item.detail).toBe('52 min · 2/3 ejercicios');
+  });
+});
+
+describe('workoutDetail', () => {
+  it('uses the summary when the workout has one', () => {
+    const mixed: CompletedWorkout = {
+      ...workout('2026-10-20T12:00:00.000Z', 70, [true, true, true, true, false]),
+      source: 'app',
+      summary: { strengthDone: 4, strengthTotal: 5, runKm: 5 },
+    };
+    expect(workoutDetail(mixed)).toBe('1 h 10 min · 4/5 ejercicios · 5 km');
+  });
+
+  it('counts the exercises of a workout saved before phase 4', () => {
+    expect(workoutDetail(workout('2026-10-20T12:00:00.000Z', 52, [true, false]))).toBe('52 min · 1/2 ejercicios');
+  });
+
+  it('skips the duration of a manual run without a time, and titles it as an activity', () => {
+    const run: CompletedWorkout = {
+      ...workout('2026-10-20T12:00:00.000Z', 0, []),
+      dayName: 'Carrera larga',
+      source: 'manual',
+      summary: { strengthDone: 0, strengthTotal: 0, runKm: 14.5 },
+    };
+    expect(workoutDetail(run)).toBe('14,5 km');
+    expect(buildActivityItems([], [], [run], null)[0].title).toBe('Actividad Registrada · Carrera larga');
   });
 });
 
