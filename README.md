@@ -83,10 +83,10 @@ Todas son HTTP `POST` y exigen el ID token de Firebase (`Authorization: Bearer �
 | `analizarPlanNutricional` | Estructura un plan nutricional (imagen, PDF o texto): metas, tiempos (`slot`), opciones con macros por ingrediente, intercambios, equivalencias y restricciones | `gemini-3.8-flash` |
 | `analizarComposicionCorporal` | Extrae peso, % grasa, masa muscular y la fecha del reporte (`measuredAt`) | `gemini-3.8-flash` |
 | `analizarPlanEntrenamiento` | Estructura una rutina en días y ejercicios, con nombres canónicos en español y grupos musculares de una lista fija | `gemini-3.8-flash` |
-| `resolverUbicacion` | Coordenadas redondeadas `{ lat, lng }` → `{ city, region, country, countryCode }` con la API de Geocoding de Google, o 404 si no hay lugar. El servidor vuelve a redondear a 2 decimales y nunca registra coordenadas. Usa el secreto `GEOCODING_API_KEY` | — |
+| `resolverUbicacion` | Coordenadas redondeadas `{ lat, lng }` → `{ city, region, country, countryCode }` con la API de Geocoding de Google, o 404 si no hay lugar. El servidor vuelve a redondear a 2 decimales y nunca registra coordenadas. Usa el secreto `GEOCODING_API_KEY`. **Apagado por ahora:** el código existe, pero no se exporta en `functions/src/index.ts` (ver "Pendiente para más adelante" en `docs/plans/pive-coach/README.md`) | — |
 
 - **Los números los calcula el código:** el total de una comida es la suma de sus ingredientes, y el de una opción del plan, la de los suyos. Los presupuestos por tiempo de comida, el ajuste de las opciones del plan y sus complementos salen de `functions/src/shared/meals/`. Toda respuesta de la IA se valida y se normaliza antes de devolverla.
-- **Memoria y ubicación en el consejo:** si la memoria está activa, entra al contexto junto con la ubicación, y sus alimentos evitados nunca salen como complementos. Al leerla se borran los hechos vencidos (limpieza sin IA). La consolidación de lo dicho en el chat (`functions/src/memory/consolidate.ts`) está lista, pero se programa con el chat.
+- **Memoria y ubicación en el consejo:** si la memoria está activa, entra al contexto (junto con la ubicación, que por ahora está apagada con `LOCATION_ENABLED` en `src/lib/location.ts`), y sus alimentos evitados nunca salen como complementos. Al leerla se borran los hechos vencidos (limpieza sin IA). La consolidación de lo dicho en el chat (`functions/src/memory/consolidate.ts`) está lista, pero se programa con el chat.
 - **Prompts:** las instrucciones van en `systemInstruction` y los datos en `contents`. Los bloques comunes (`PIVE_CORE`, `NUTRITION_RULES`, `TRAINING_RULES`) están en `functions/src/ai/prompts/`.
 - **Registro de uso:** cada llamada a Gemini suma sus tokens (de entrada, cacheados, de salida y de *thinking*) y un costo estimado en `users/{uid}/usage/{YYYY-MM-DD}`. La fecha es la local del usuario (`localDate`, que la app manda en cada llamada). Si el registro falla, la respuesta sale igual. Los precios están en `MODEL_PRICES` (`functions/src/usageCost.ts`): verifícalos en la [página oficial de precios](https://ai.google.dev/gemini-api/docs/pricing).
 
@@ -103,7 +103,7 @@ Todas son HTTP `POST` y exigen el ID token de Firebase (`Authorization: Bearer �
 3. **Levantar las Cloud Functions en local**: en desarrollo (`__DEV__`) la app llama al emulador de Functions (`localhost:5001`, o `10.0.2.2:5001` desde el emulador de Android), así que las funciones de IA necesitan el emulador corriendo. Crea `functions/.secret.local` con tu key de [Google AI Studio](https://aistudio.google.com/apikey):
    ```bash
    echo "GEMINI_API_KEY=tu_api_key" > functions/.secret.local
-   echo "GEOCODING_API_KEY=tu_api_key_de_geocoding" >> functions/.secret.local   # solo para la ubicación automática
+   echo "GEOCODING_API_KEY=tu_api_key_de_geocoding" >> functions/.secret.local   # solo si activas la ubicación (hoy está apagada)
    npm run --prefix functions serve   # requiere la CLI de Firebase: npm i -g firebase-tools
    ```
    Auth y Firestore apuntan siempre al proyecto real de Firebase.
@@ -140,7 +140,7 @@ Todas son HTTP `POST` y exigen el ID token de Firebase (`Authorization: Bearer �
 - **Cloud Functions**:
   ```bash
   npx firebase-tools functions:secrets:set GEMINI_API_KEY      # solo la primera vez o para rotar la key
-  npx firebase-tools functions:secrets:set GEOCODING_API_KEY   # key de la API de Geocoding, restringida a esa API
+  # npx firebase-tools functions:secrets:set GEOCODING_API_KEY  # solo al activar la ubicación (hoy está apagada)
   npm run deploy:functions
   ```
   Si un cambio toca a la vez una función y la app, **despliega primero las funciones**: así la app nueva nunca llama a una versión vieja de la API.

@@ -41,12 +41,18 @@ Si una fase es grande, puede ir en varios PRs (cada archivo sugiere cómo partir
 |---|---|---|---|---|
 | 0 · Base común de prompts y medición | `fase-0-base-prompts.md` | Hecha (falta desplegar) | [#16](https://github.com/betofc11/pive/pull/16) | — |
 | 1 · Comidas por tiempo + plan como base | `fase-1-comidas-por-tiempo.md` | Hecha (falta desplegar) | [#17](https://github.com/betofc11/pive/pull/17) | 0 |
-| 2 · Memoria + ubicación | `fase-2-memoria-ubicacion.md` | Hecha (falta desplegar) | [#18](https://github.com/betofc11/pive/pull/18) | 0, 1 |
+| 2 · Memoria + ubicación | `fase-2-memoria-ubicacion.md` | Hecha (falta desplegar). **Ubicación construida pero apagada** (pospuesta, ver abajo) | [#18](https://github.com/betofc11/pive/pull/18) | 0, 1 |
 | 3 · Chat + planes y límites | `fase-3-chat-limites.md` | Pendiente | — | 1, 2 |
 | 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | Pendiente | — | 0 (2 y 3 opcionales) |
 | 5 · Apple Health | `fase-5-apple-health.md` | Pendiente (requiere app nativa) | — | 4 |
 
 Estados posibles: **Pendiente**, **En curso**, **Hecha**, **Bloqueada** (con el motivo).
+
+### Pendiente para más adelante
+
+| Qué | Estado | Para activarla |
+|---|---|---|
+| **Ubicación** (ciudad y país en el consejo y el chat) | Pospuesta el 2026-12-20: no queremos sacar la API key de Geocoding todavía. El código está hecho y probado (PR [#18](https://github.com/betofc11/pive/pull/18)), pero apagado | 1. Activar la API de Geocoding y guardar la key: `npx firebase-tools functions:secrets:set GEOCODING_API_KEY`. 2. Descomentar `export { resolverUbicacion }` en `functions/src/index.ts` y desplegar las Functions. 3. Poner `LOCATION_ENABLED = true` en `src/lib/location.ts` y desplegar la app. 4. Probar el permiso en la PWA del iPhone. 5. Hacer lo de "Al abrir el chat" de la fase 3 que dependa de la ubicación |
 
 La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la herramienta del chat y el límite mensual de rutinas se dejan para después.
 
@@ -60,7 +66,7 @@ La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la h
 | 2 | Premium | No hay ahora. Todos están en `beta`, pero los límites y el plan de cada usuario ya pasan por un solo lugar | Fase 3 |
 | 3 | Memoria | Activa por defecto, con aviso. El usuario la puede ver, editar, desactivar y borrar | Fase 2 |
 | 4 | Apple Health | Sí leerá actividad, pero es baja prioridad: hoy se usa como PWA y HealthKit no existe en web | Fase 5 |
-| 5 | Ubicación | Se pide con aviso. Modos automático, manual o desactivado, cambiables en el perfil. Solo se guardan ciudad y país. Primero iOS y web; Android porque sale casi gratis | Fase 2 |
+| 5 | Ubicación | Se pide con aviso. Modos automático, manual o desactivado, cambiables en el perfil. Solo se guardan ciudad y país. Primero iOS y web; Android porque sale casi gratis. **Pospuesta (2026-12-20):** el código existe pero está apagado con `LOCATION_ENABLED`; ver "Pendiente para más adelante" | Fase 2 |
 | 6 | Tiempo de cada comida | Lo sugiere el código por hora y cantidad. Se puede cambiar al registrar y después | Fase 1 |
 | 7 | Plan nutricional como base | El consejo y el chat recomiendan las opciones del plan. Si hay que compensar, agregan un complemento o reducen una porción, con cantidades calculadas en código | Fase 1 |
 | 8 | Números | Los calcula el código (presupuestos, brechas, gramos, sumas). El modelo elige y redacta | Todas |
@@ -149,7 +155,8 @@ La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la h
 | Al final de cada fase | Revisar y mergear los PRs. Desplegar: `npm run deploy:functions`, luego `npm run deploy:rules` (e índices si la fase los trae), luego la app (Vercel despliega solo al mergear) |
 | Fase 0 | Opcional: correr las evals con tu `GEMINI_API_KEY` en local |
 | Fase 1 | Revisar la tabla de complementos, idealmente con tu nutricionista. Confirmar los pesos y horarios por defecto de los tiempos de comida |
-| Fase 2 | Activar la API de Geocoding en Google Cloud, crear una API key restringida a esa API y guardarla con `npx firebase-tools functions:secrets:set GEOCODING_API_KEY`. Probar los permisos en la PWA del iPhone |
+| Fase 2 | Probar la memoria en la PWA del iPhone ("Lo que Pive sabe de ti" y un plan "sin lácteos"). La ubicación está apagada: no hace falta la API key de Geocoding |
+| Al activar la ubicación | Activar la API de Geocoding en Google Cloud, crear una API key restringida a esa API y guardarla con `npx firebase-tools functions:secrets:set GEOCODING_API_KEY`. Probar los permisos en la PWA del iPhone |
 | Fase 3 | Desplegar los índices de Firestore (`npx firebase-tools deploy --only firestore:indexes`). Probar el chat en el iPhone |
 | Fase 4 | Validar las reglas de entrenamiento híbrido con un entrenador |
 | Fase 5 | Generar una build nativa de iOS y probarla en un dispositivo |
@@ -314,9 +321,21 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - **`consolidateSession(uid, userMessages, localDate, maxFacts?)`** (`functions/src/memory/consolidate.ts`) está lista para programarse. Devuelve `'applied' | 'skipped' | 'empty'`, usa `createAi()` (no necesita `res`) y registra `recordUsage('memory')`. La función programada debe declarar `secrets: ["GEMINI_API_KEY"]`.
   - **Para cargar la memoria en el chat** usa `loadActiveMemory(uid, now, maxFacts)` (`functions/src/memory/store.ts`): devuelve `null` si está apagada y ya limpia. `formatMemoryContext` y `formatLocationContext` (`functions/src/ai/context/`) arman el contexto; `getPlanOptions` usa `avoidedFoods(memory)`.
   - **El aviso de memoria** del primer chat: `CoachMemory.noticeSeenAt` existe en el tipo y `parseCoachMemory` lo conserva; nadie lo escribe todavía.
-  - **Al abrir el chat:** `isAutoLocationStale(profile.location, now)` → `useDetectLocation(uid).detect()` o `refreshAutoLocation(uid, { allowPrompt: true })`. Sin ubicación y sin preguntar: `shouldShowLocationNotice` + `<LocationNotice uid location />`.
+  - **Al abrir el chat** (solo si `LOCATION_ENABLED`; hoy está apagada, ver la entrada del 2026-12-20): `isAutoLocationStale(profile.location, now)` → `useDetectLocation(uid).detect()` o `refreshAutoLocation(uid, { allowPrompt: true })`. Sin ubicación y sin preguntar: `shouldShowLocationNotice` + `<LocationNotice uid location />`.
   - **`UsageFeature`** ya tiene `'memory'` y `'location'`; falta `'chat'` (y `'routine'` en la fase 4).
   - **`PIVE_CORE`** ya tiene la sección "Lo que sabes del usuario" (memoria, "por confirmar" y ubicación). El chat la hereda.
   - **Pendiente de verificar en una build nativa:** con `android.permissions` explícito, que los permisos que agregan los otros plugins (cámara, Health) sigan entrando.
   - **Con `timeZone` en el perfil,** `prepareDayAdvice` podría usarlo en vez de `utcOffsetFromLocalClock` (no se cambió).
   - **§2 dice que "estimar comida" usa el país.** No se hizo en esta fase; `estimateMeal` del chat puede pasarlo.
+
+### 2026-12-20 · Fase 2 · Ubicación pospuesta · PR [#18](https://github.com/betofc11/pive/pull/18)
+- **Decisión:** dejamos la ubicación para más adelante. No queremos complicarnos ahora con la API key de Geocoding. La memoria sigue igual.
+- **Qué se hizo:**
+  - `LOCATION_ENABLED = false` en `src/lib/location.ts`. Con eso no salen el aviso del dashboard ni la sección "Ubicación" del perfil, y no se refresca la ubicación al abrir la app.
+  - `resolverUbicacion` ya no se exporta en `functions/src/index.ts` (está comentado). Así el deploy de Functions no pide el secreto `GEOCODING_API_KEY`.
+  - **Se queda todo lo demás:** endpoint, parser, servicios, componentes, tests, `expo-location` y su configuración en `app.json`. `formatLocationContext` sigue en el consejo, pero sin ubicación en el perfil no agrega nada.
+  - **Se sigue guardando `timeZone`** al abrir la app: no pide permiso ni usa la API.
+- **Para activarla:** ver "Pendiente para más adelante", arriba de "Decisiones tomadas".
+- **Notas para la fase 3:**
+  - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
+  - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).

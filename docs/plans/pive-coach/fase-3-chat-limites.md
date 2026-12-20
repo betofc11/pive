@@ -24,7 +24,7 @@
 - El consejo devuelve `{ advice, slot, proposal }`, y la tarjeta tiene [Registrar así] (Fase 1).
 - Hay un `TODO(fase-3)` con la ruta vieja de `obtenerConsejoPive`.
 - `consolidateSession(uid, userMessages, localDate)` existe pero no está programada (Fase 2).
-- `refreshAutoLocation({ allowPrompt })` existe (Fase 2).
+- `refreshAutoLocation({ allowPrompt })` existe (Fase 2), pero **la ubicación está apagada** (`LOCATION_ENABLED = false` en `src/lib/location.ts`, pospuesta el 2026-12-20).
 
 **App**
 
@@ -219,7 +219,7 @@ match /private/{docId}    { allow read: if isOwner(userId); allow write: if fals
    - tiempo editable (chips);
    - **[Registrar]** → `addMealToDailyLog` + `chatPiveAccion(proposal, 'logged')`;
    - **[Editar]** → `FoodDialog` renderizado dentro de la pantalla del chat con `initialData`.
-5. **Al abrir el chat:**
+5. **Al abrir el chat** (solo si `LOCATION_ENABLED` es `true`; mientras esté apagada, sáltate este paso pero deja la condición puesta):
    - si la ubicación está en modo `auto` y tiene más de 6 h → `refreshAutoLocation({ allowPrompt: true })`;
    - si no hay ubicación y no se preguntó → se muestra el aviso de ubicación (mismo componente del banner).
 6. **Límites:**
