@@ -4,7 +4,8 @@ import { Alert } from '../../src/lib/alert';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Upload, Camera, Image as ImageIcon, ChevronDown, ChevronUp, Plus, CheckCircle2, AlertCircle } from 'lucide-react-native';
-import { analyzeNutritionPlan, calculateMacrosFromIngredients } from '../../src/services/geminiService';
+import { analyzeNutritionPlan, calculateMacrosFromIngredients, LimitReachedError } from '../../src/services/geminiService';
+import { limitReachedMessage } from '../../src/lib/limits';
 import { useAuth } from '../../src/hooks/useAuth';
 import { doc, setDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../src/firebase';
@@ -183,9 +184,15 @@ export default function PlanScreen() {
         throw new Error('El análisis no devolvió datos estructurados de macros.');
       }
     } catch (err: any) {
-      console.error('Error analyzing document:', err);
-      setError('Error al analizar el archivo. Intenta con otra imagen o PDF.');
-      Alert.alert('Análisis fallido', 'No pudimos estructurar el plan. Intenta de nuevo.');
+      if (err instanceof LimitReachedError) {
+        const message = limitReachedMessage(err, getLocalDateString());
+        setError(message);
+        Alert.alert('Límite de análisis', message);
+      } else {
+        console.error('Error analyzing document:', err);
+        setError('Error al analizar el archivo. Intenta con otra imagen o PDF.');
+        Alert.alert('Análisis fallido', 'No pudimos estructurar el plan. Intenta de nuevo.');
+      }
     } finally {
       setLoading(false);
       setGlobalLoading(false);

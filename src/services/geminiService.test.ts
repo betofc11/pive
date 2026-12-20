@@ -1,4 +1,4 @@
-import { analyzeFood, getPiveAdvice } from './geminiService';
+import { analyzeFood, CloudFunctionError, getPiveAdvice, LimitReachedError } from './geminiService';
 
 jest.mock('../firebase', () => ({
   auth: { currentUser: { getIdToken: jest.fn().mockResolvedValue('test-token') } },
@@ -79,5 +79,28 @@ describe('analyzeFood', () => {
     fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => 'Missing parameters' });
 
     await expect(analyzeFood({})).rejects.toThrow('Missing parameters');
+  });
+});
+
+describe('limits', () => {
+  it('a 429 with limit_reached becomes a LimitReachedError with the feature and the reset date', async () => {
+    jest.spyOn(console, 'info').mockImplementation(() => {});
+    const body = { code: 'limit_reached', feature: 'analysis', resetAt: '2026-12-21' };
+    fetchMock.mockResolvedValue({ ok: false, status: 429, text: async () => JSON.stringify(body) });
+
+    const error = await analyzeFood({ text: 'arroz' }).catch((e) => e);
+    expect(error).toBeInstanceOf(LimitReachedError);
+    expect(error).toBeInstanceOf(CloudFunctionError);
+    expect(error).toMatchObject({ feature: 'analysis', resetAt: '2026-12-21', status: 429 });
+  });
+
+  it('any other 429 stays a plain CloudFunctionError', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockResolvedValue({ ok: false, status: 429, text: async () => 'Quota exceeded' });
+
+    const error = await analyzeFood({ text: 'arroz' }).catch((e) => e);
+    expect(error).toBeInstanceOf(CloudFunctionError);
+    expect(error).not.toBeInstanceOf(LimitReachedError);
+    expect(error.message).toBe('Quota exceeded');
   });
 });

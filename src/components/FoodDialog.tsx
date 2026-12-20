@@ -4,7 +4,8 @@ import { Alert } from '../lib/alert';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, Image as ImageIcon, Plus, Trash2, Bookmark, AlertCircle, Check } from 'lucide-react-native';
 import { Modal } from './Modal';
-import { analyzeFood, calculateMacrosFromIngredients } from '../services/geminiService';
+import { analyzeFood, calculateMacrosFromIngredients, LimitReachedError } from '../services/geminiService';
+import { limitReachedMessage } from '../lib/limits';
 import { useAuth } from '../hooks/useAuth';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { doc, setDoc, collection, getDocs, query } from 'firebase/firestore';
@@ -193,9 +194,15 @@ export const FoodDialog: React.FC<FoodDialogProps> = ({ isOpen, onClose, initial
       setSlotChoice(null);
       setStep('edit');
     } catch (err) {
-      console.error("Error analyzing food:", err);
-      setError("Error al analizar la comida. Intenta de nuevo.");
-      Alert.alert('Error', 'La IA no pudo analizar la comida. Ingresa la comida de forma manual.');
+      if (err instanceof LimitReachedError) {
+        const message = limitReachedMessage(err, getLocalDateString());
+        setError(message);
+        Alert.alert('Límite de análisis', `${message} Mientras tanto, puedes ingresar la comida de forma manual.`);
+      } else {
+        console.error("Error analyzing food:", err);
+        setError("Error al analizar la comida. Intenta de nuevo.");
+        Alert.alert('Error', 'La IA no pudo analizar la comida. Ingresa la comida de forma manual.');
+      }
     } finally {
       setLoading(false);
     }

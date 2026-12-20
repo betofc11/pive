@@ -3,7 +3,8 @@ import { StyleSheet, Text, View, ScrollView, Pressable, ActivityIndicator } from
 import { Alert } from '../../src/lib/alert';
 import * as Haptics from 'expo-haptics';
 import { Upload, AlertCircle } from 'lucide-react-native';
-import { analyzeWorkoutPlan } from '../../src/services/geminiService';
+import { analyzeWorkoutPlan, LimitReachedError } from '../../src/services/geminiService';
+import { limitReachedMessage } from '../../src/lib/limits';
 import { finishWorkoutSession, saveWorkoutPlan, startWorkoutSession, toggleExerciseDone } from '../../src/services/workoutService';
 import { useAuth } from '../../src/hooks/useAuth';
 import { usePersonalRecords } from '../../src/hooks/usePersonalRecords';
@@ -12,7 +13,7 @@ import { handleFirestoreError, OperationType } from '../../src/firebase';
 import { Theme } from '../../src/theme';
 import { useHeaderScroll } from './_layout';
 import { WorkoutDay } from '../../src/types';
-import { readUriAsBase64 } from '../../src/lib/utils';
+import { getLocalDateString, readUriAsBase64 } from '../../src/lib/utils';
 import { ActiveWorkout, ActiveWorkoutSkeleton } from '../../src/components/coach/ActiveWorkout';
 import { WorkoutPlanUpload } from '../../src/components/coach/WorkoutPlanUpload';
 import { WorkoutPlanDays } from '../../src/components/coach/WorkoutPlanDays';
@@ -65,9 +66,15 @@ export default function CoachScreen() {
         throw new Error('El análisis no devolvió datos estructurados de rutinas.');
       }
     } catch (err: any) {
-      console.error('Error analyzing workout document:', err);
-      setError('Error al analizar los archivos. Intenta de nuevo.');
-      Alert.alert('Análisis fallido', 'No pudimos estructurar la rutina. Intenta de nuevo.');
+      if (err instanceof LimitReachedError) {
+        const message = limitReachedMessage(err, getLocalDateString());
+        setError(message);
+        Alert.alert('Límite de análisis', message);
+      } else {
+        console.error('Error analyzing workout document:', err);
+        setError('Error al analizar los archivos. Intenta de nuevo.');
+        Alert.alert('Análisis fallido', 'No pudimos estructurar la rutina. Intenta de nuevo.');
+      }
     } finally {
       setLoading(false);
       setGlobalLoading(false);

@@ -11,6 +11,7 @@ import type {
   WorkoutPlanAnalysis,
 } from '../../functions/src/shared/api';
 import type { IngredientWithMacros } from '../../functions/src/shared/ingredients';
+import { isLimitReachedBody, type LimitedFeature } from '../../functions/src/shared/limits';
 import type { ResolvedPlace } from '../../functions/src/shared/location';
 
 type FileInput = { base64Data?: string; mimeType?: string; text?: string };
@@ -30,6 +31,27 @@ export class CloudFunctionError extends Error {
     super(message);
     this.name = 'CloudFunctionError';
   }
+}
+
+/** HTTP 429 from a Cloud Function: the user's plan reached the limit of `feature` until `resetAt` ('YYYY-MM-DD') */
+export class LimitReachedError extends CloudFunctionError {
+  constructor(readonly feature: LimitedFeature, readonly resetAt: string) {
+    super(`limit_reached: ${feature} until ${resetAt}`, 429);
+    this.name = 'LimitReachedError';
+  }
+}
+
+/** The error for a non-OK answer: a LimitReachedError for the 429 of a limit, otherwise a CloudFunctionError */
+export function cloudFunctionErrorFrom(status: number, text: string): CloudFunctionError {
+  if (status === 429) {
+    try {
+      const body = JSON.parse(text);
+      if (isLimitReachedBody(body)) return new LimitReachedError(body.feature, body.resetAt);
+    } catch {
+      // Not our JSON (a 429 from Google's front end, for example): a plain error
+    }
+  }
+  return new CloudFunctionError(text || `HTTP error ${status}`, status);
 }
 
 const callCloudFunction = async <T>(name: string, payload: object): Promise<T> => {
@@ -57,8 +79,11 @@ const callCloudFunction = async <T>(name: string, payload: object): Promise<T> =
 
   if (!response.ok) {
     const errorText = await response.text();
-    console.error(`Error calling Cloud Function ${name}:`, errorText);
-    throw new CloudFunctionError(errorText || `HTTP error ${response.status}`, response.status);
+    const error = cloudFunctionErrorFrom(response.status, errorText);
+    // A reached limit is expected: the screens show it kindly
+    if (error instanceof LimitReachedError) console.info(`Cloud Function ${name}: ${error.message}`);
+    else console.error(`Error calling Cloud Function ${name}:`, errorText);
+    throw error;
   }
 
   return await response.json();
