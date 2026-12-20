@@ -200,7 +200,8 @@ Se calcula para calorías y para cada macro.
 | `logged` | Tiene al menos una comida | — |
 | `next` | Es el próximo pendiente | Sí |
 | `pending` | Pendiente, ventana sin pasar | Sí |
-| `missed` | Su ventana pasó sin registrarse | No. Pive pregunta una vez en vez de asumir |
+| `missed` | Su ventana pasó sin registrarse, sin confirmar | No. Pive pregunta en vez de asumir y no compensa nada |
+| `skipped` | La persona confirmó que no lo comió (`dailyLogs.skippedSlots`) | No. Lo que esperaba el plan pasa a la próxima comida, con tope |
 
 - **Si el restante es ≤ 0:** los pendientes se marcan "ligero" (prioridad proteína y verduras). **Nunca "sáltate la cena".**
 
@@ -218,7 +219,7 @@ Se calcula para calorías y para cada macro.
 
 **Regla de oro:** primero lo que dijo tu nutricionista. Para compensar se **agrega** algo concreto o se **ajusta una porción**. No se reemplaza el plan sin razón.
 
-**El plan es la medida** (cambio tras la primera prueba real, 2026-12-20): si vas al día con tu plan, cualquier opción encaja tal cual y no se agrega nada. Solo se compensa lo que las comidas anteriores dejaron pendiente o pasaron **frente al plan** (`planCarryover`: para cada tiempo registrado, lo que el plan espera menos lo que comiste; un tiempo perdido cuenta todo lo que esperaba; lo que comiste fuera de los tiempos resta). Eso va a la **próxima** comida. Lo que el plan espera de un tiempo es el promedio de sus opciones, macro por macro. Las metas de macros del perfil siguen mandando en el restante del día, pero no en qué agregar a una opción.
+**El plan es la medida** (cambio tras la primera prueba real, 2026-12-20): si vas al día con tu plan, cualquier opción encaja tal cual y no se agrega nada. Solo se compensa lo que las comidas anteriores dejaron pendiente o pasaron **frente al plan** (`planCarryover`: para cada tiempo registrado, lo que el plan espera menos lo que comiste; un tiempo **sin confirmar** no cuenta nada (Pive pregunta); uno que la persona confirmó que no comió (`skipped`) cuenta todo lo que esperaba; lo que comiste fuera de los tiempos resta). Eso va a la **próxima** comida, con tope: cada macro a favor se limita a +50 % de lo que el plan espera de esa comida (`capCarryover`), para no recuperar el día entero de golpe. Lo que el plan espera de un tiempo es el promedio de sus opciones, macro por macro. Las metas de macros del perfil siguen mandando en el restante del día, pero no en qué agregar a una opción.
 
 **Lo que hace el código** para un tiempo:
 

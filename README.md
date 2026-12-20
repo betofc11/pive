@@ -76,7 +76,7 @@ Todo cuelga de `users/{uid}`, y las reglas solo dejan a cada usuario leer y escr
 - `coach/memory`: lo que Pive sabe de ti (alergias, gustos, horarios…). Lo ves, editas y borras en el perfil, en "Lo que Pive sabe de ti"; las restricciones del plan entran solas al subirlo, y lo que cuentas en el chat, al consolidar cada conversación.
 - `coachSessions/{id}`: las conversaciones con Pive (mensajes, propuestas de comida, resumen y estado de la consolidación). El usuario las lee; solo las escriben las Cloud Functions.
 - `private/entitlements`: el plan del usuario (`tier`, `source`, `since`, `expiresAt`). Sin documento, el plan es `beta`. Solo lo escribe el servidor (o tú, a mano en la consola): `users/{uid}` no sirve para esto porque su dueño puede escribir cualquier campo.
-- `dailyLogs/{YYYY-MM-DD}`: comidas (con su tiempo, `slot`) y macros del día, y el último consejo con su propuesta (se borran solos a los 90 días con el TTL de `expireAt`).
+- `dailyLogs/{YYYY-MM-DD}`: comidas (con su tiempo, `slot`) y macros del día, los tiempos que confirmaste no comer (`skippedSlots`) y el último consejo con su propuesta (se borran solos a los 90 días con el TTL de `expireAt`).
 - `strengthRecords`, `bodyMetricsHistory`, `savedMeals`.
 - `usage/{YYYY-MM-DD}`: tokens y costo estimado de la IA por función y por día, y en `limits` lo que se usó de cada límite (mensajes del chat, análisis). Los límites mensuales cuentan en `usage/{YYYY-MM}`. Solo lo escriben las Cloud Functions; el usuario lo puede leer.
 
