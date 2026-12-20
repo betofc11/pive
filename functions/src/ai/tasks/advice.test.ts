@@ -38,6 +38,9 @@ const profile = { macroGoals: m(2000, 150, 200, 60), nutritionalPlan: plan, body
 const nowMs = Date.UTC(2026, 10, 13, 17, 50);
 const breakfast = { id: 'a', name: 'Avena con banano', time: '2026-11-13T13:30:00.000Z', macros: m(380, 22, 50, 10), imageUrl: 'data:image/jpeg;base64,AAAA' };
 
+// Breakfast confirmed as skipped: what the plan expected from it goes to lunch, so lunch options need a complement
+const skippedBreakfast = { meals: [], skippedSlots: ['breakfast'] };
+
 const prepare = (overrides: Partial<Parameters<typeof prepareDayAdvice>[0]> = {}) =>
   prepareDayAdvice({ profile, log: { meals: [breakfast] }, localDate: '2026-11-13', localTime: '11:50', nowMs, ...overrides })!;
 
@@ -64,7 +67,7 @@ describe('prepareDayAdvice', () => {
     expect(prep.contents).not.toMatch(/base64|peso|80 kg/i);
   });
 
-  it('with two plan categories in the slot, fits the main one with its share of the budget', () => {
+  it('with two plan categories in the slot, fits the main one with its share of what the day carries', () => {
     const meals = [
       { ...breakfast, slot: 'breakfast' },
       { id: 'b', name: 'Casado', time: '2026-11-13T18:30:00.000Z', slot: 'lunch', macros: m(700, 40, 80, 20) },
@@ -73,8 +76,10 @@ describe('prepareDayAdvice', () => {
     const prep = prepare({ log: { meals }, localTime: '19:00', nowMs: Date.UTC(2026, 10, 14, 1, 0) });
     expect(prep.next).toBe('dinner');
     expect(prep.options.map((o) => o.title)).toEqual(['Pescado con arroz']);
-    // 770 kcal left, all for dinner; Cena gets 450 / 600 of it
-    expect(prep.fits?.[0].gap.calories).toBe(Math.round(770 * 0.75) - 450);
+    // Against the plan: breakfast −260, lunch −285.5 (700 vs the 414.5 average), the fruit −150 → −695.5 kcal.
+    // Cena gets 450 / 600 of it, so Pescado con arroz has to come down by ~521 kcal
+    expect(prep.fits?.[0].gap.calories).toBe(-521);
+    expect(prep.fits?.[0].verdict).toBe('reduce');
     expect(prep.contents).toContain('TU PLAN PARA LA CENA');
   });
 
@@ -105,7 +110,7 @@ describe('prepareDayAdvice', () => {
 
   it('with the memory on: location and memory go first, its foods are not suggested and the plan restrictions are not repeated', () => {
     const complementNames = (prep: ReturnType<typeof prepare>) => (prep.fits ?? []).flatMap((f) => f.complements.map((c) => c.name));
-    expect(complementNames(prepare()).some((name) => /queso/i.test(name))).toBe(true);
+    expect(complementNames(prepare({ log: skippedBreakfast })).some((name) => /queso/i.test(name))).toBe(true);
 
     const fromPlan = replacePlanFacts(emptyMemory(), plan.restrictions, nowMs);
     const memory = {
@@ -125,7 +130,7 @@ describe('prepareDayAdvice', () => {
       },
     };
     const location = { mode: 'auto', city: 'San José', country: 'Costa Rica', updatedAt: nowMs - 3600_000 };
-    const prep = prepare({ profile: { ...profile, location }, memory });
+    const prep = prepare({ profile: { ...profile, location }, memory, log: skippedBreakfast });
 
     expect(prep.contents.startsWith('UBICACIÓN: San José, Costa Rica (automática, hace 1 h)\n\nMEMORIA DEL USUARIO')).toBe(true);
     expect(prep.contents).toContain('- [Alergia] Intolerante al queso');
@@ -134,7 +139,7 @@ describe('prepareDayAdvice', () => {
     expect(complementNames(prep).some((name) => /queso/i.test(name))).toBe(false);
 
     // Off: neither in the context nor filtering; the plan's restrictions come from the plan again
-    const off = prepare({ memory: { ...memory, enabled: false } });
+    const off = prepare({ memory: { ...memory, enabled: false }, log: skippedBreakfast });
     expect(off.contents).not.toContain('MEMORIA');
     expect(off.contents).toContain('RESTRICCIONES DE SU PLAN: Sin lácteos enteros');
     expect(complementNames(off).some((name) => /queso/i.test(name))).toBe(true);
@@ -147,7 +152,7 @@ describe('prepareDayAdvice', () => {
 });
 
 describe('parseAdviceChoice', () => {
-  const prep = prepare();
+  const prep = prepare({ log: skippedBreakfast });
   const fits = prep.fits!;
   // Options go by their number in the plan, not by their place in the best-fit order
   const addFit = fits.find((f) => f.verdict === 'add')!;
@@ -187,7 +192,7 @@ describe('parseAdviceChoice', () => {
 });
 
 describe('buildAdviceProposal', () => {
-  const prep = prepare();
+  const prep = prepare({ log: skippedBreakfast });
   const fits = prep.fits!;
 
   it('builds the exact meal of the chosen option and complement, for the next slot', () => {
