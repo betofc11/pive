@@ -348,7 +348,7 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
 
-### 2026-12-20 · Fase 4 · Formulario del generador por gimnasio y carrera
+### 2026-12-20 · Fase 4 · Formulario del generador por gimnasio y carrera · PR [#23](https://github.com/betofc11/pive/pull/23)
 - **Qué pasó (primera prueba en el iPhone):** el formulario mezclaba cosas distintas. "Fuerza", "10k" e "Híbrido" estaban en la misma fila, como si fueran excluyentes; "Nivel" obligaba a juzgarse; y un solo "Minutos por sesión" no sirve para las dos cosas (2 horas de gimnasio es normal, 2 horas corriendo es casi un maratón).
 - **Qué se hizo:**
   - **Dos lados:** "En el gimnasio, ¿qué buscas?" (No por ahora · Ganar músculo · Ganar fuerza · Bajar grasa · Mantenerme) y "Corriendo, ¿qué buscas?" (No por ahora · Empezar a correr · Mejorar condición · 5k · 10k · Medio maratón · Maratón). Escoger uno de cada lado es una semana híbrida, sin usar la palabra. Hay que escoger al menos uno.
