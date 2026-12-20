@@ -108,7 +108,7 @@ La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la h
 | Ubicación | `UserLocation`, `ResolvedPlace`, `placeLabel`, `timeAgoLabel` | `functions/src/shared/location.ts` | 2 |
 | Ubicación en la app | `requestCoarsePosition`, `getCoarsePositionIfGranted`, `refreshAutoLocation`, `roundCoords`, `shouldShowLocationNotice`, `isAutoLocationStale`, `useDetectLocation`, `LocationNotice`, `LocationSection` | `src/services/locationService*.ts`, `src/services/locationProfileService.ts`, `src/lib/location.ts`, `src/hooks/`, `src/components/` | 2 |
 | Ubicación en el servidor | endpoint `resolverUbicacion`, `parseGeocoding`, `parseLatLng` | `functions/src/endpoints/`, `functions/src/location/` | 2 |
-| Chat (servidor) | endpoints `chatPive` y `chatPiveAccion`; sesiones (`session.ts`: `canReuseSession`, `planSummary`, `buildChatContents`…), herramientas (`tools.ts`: `TOOLS`, `createChatTools`, `TOOL_LIMITS`), ciclo (`loop.ts`: `runToolLoop`), Firestore (`store.ts`); prompt `CHAT_INSTRUCTION` | `functions/src/chat/`, `functions/src/ai/tasks/chat.ts` | 3 |
+| Chat (servidor) | endpoints `chatPive` y `chatPiveAccion`; sesiones (`session.ts`: `canReuseSession`, `planSummary`, `buildChatContents`…), herramientas (`tools.ts`: `TOOLS`, `createChatTools`, `TOOL_LIMITS`; `proposePlanOption` usa `choosePlanFit` de `shared/meals/planFit.ts`), ciclo (`loop.ts`: `runToolLoop`), Firestore (`store.ts`); prompt `CHAT_INSTRUCTION` | `functions/src/chat/`, `functions/src/ai/tasks/chat.ts` | 3 |
 | Chat (compartido) | `SESSION_IDLE_MS`, `isSessionActive` | `functions/src/shared/chat.ts` | 3 |
 | Chat en la app | `chatShortcuts`, `chatView`, `proposalsOf`, `useLatestChatSession`, `useTrainedToday`, `sendChatMessage`, `sendChatAction`; componentes `ChatMessageList`, `ChatInput`, `ProposalCard`, `NoticeBubble` | `src/lib/chat.ts`, `src/hooks/`, `src/services/geminiService.ts`, `src/components/chat/`, `app/chat.tsx` | 3 |
 | Rutinas v2 | `WorkoutBlock` (`strength`, `run`, `mobility`), `normalizeWorkoutDay`, endpoint `generarPlanEntrenamiento` | `functions/src/shared/workouts/` | 4 |
@@ -344,6 +344,22 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
 
+### 2026-12-20 · Fase 3 · Ajustes tras la primera prueba real
+- **Qué pasó:** con "¿Qué desayuno?", Pive recomendó el omelette como "Opción 1" (en el plan es la 3), le sumó 30 g de pechuga de pollo y dijo "aquí te lo dejo listo para que lo registres", pero no salió la tarjeta.
+- **Causas:**
+  - **El número:** el contexto numeraba las opciones por su lugar en el orden de ajuste, no por su número en el plan. El diseño (§3.8) ya pedía el número del plan.
+  - **La pechuga:** los complementos daban prioridad a cualquier alimento del plan, y la pechuga del almuerzo pesaba más que el queso del desayuno. No había nada que dijera que el pollo no va en el desayuno.
+  - **La tarjeta:** no hay logs para saberlo con certeza. Lo más probable es que la llamada a `proposeMealLog` no llegara: o el modelo escribió el texto y se cortó antes de la llamada (1024 tokens con el razonamiento incluido), o la llamada falló por el nombre o la unidad de un ingrediente y el modelo igual dijo que la dejó lista.
+- **Qué se hizo:**
+  - **Las opciones van con su número en el plan** en el contexto del consejo y del chat ("Opción 3"), aunque sigan ordenadas por ajuste. `choosePlanFit` (`shared/meals/planFit.ts`) lee el número del modelo, para el consejo y para el chat.
+  - **Complementos:** primero los alimentos de ese mismo tiempo en el plan, luego los del resto del plan y luego la tabla. En el desayuno no salen los de almuerzo o cena: los que la tabla marca con `notAtBreakfast` (pollo, atún, carne molida, lentejas, pasta, ensalada, brócoli), ni los del resto del plan que no están en la tabla. La lista se puede ajustar con tu nutricionista.
+  - **Herramienta nueva `proposePlanOption({ slot, option, complement?, reduction? })`:** arma la propuesta de una opción del plan en código, como [Registrar así] del consejo, sin buscar ingredientes por nombre. Rechaza un complemento o una reducción que el contexto no ofreció, para que la tarjeta coincida con lo que dice el texto. `proposeMealLog` queda para lo demás.
+  - **Instrucción del chat:** llamar la herramienta antes de escribir, decir "te lo dejé listo" solo si respondió "Propuesta lista", nombrar las opciones con su número en el plan y decir para qué sirve un complemento. El atajo de la próxima comida pide `proposePlanOption`.
+  - **`CHAT_MAX_OUTPUT_TOKENS` a 2048** y, si la última llamada no trae texto, la respuesta es el texto que el modelo escribió junto a sus herramientas (antes salía "Uy, no pude armar una respuesta").
+  - **Logs:** cada mensaje registra en Cloud Logging (`chatPive turn`) las herramientas, sus errores, el `finishReason` de cada llamada y cuántas propuestas salieron. No guarda el texto de la conversación, pero los errores pueden nombrar un alimento.
+- **Deploy:** solo Functions (`npm run deploy:functions`). La app no cambia.
+- **Cómo revisarlo:** pide "¿Qué desayuno?" en un día con plan. Si vuelve a faltar la tarjeta, busca `chatPive turn` en los logs de Cloud Functions y mira `toolErrors` y `finishReasons`.
+
 ### 2026-12-20 · Fase 3 · PR [#19](https://github.com/betofc11/pive/pull/19)
 - **Qué se hizo:**
   - **PR A (planes y límites):** `shared/limits.ts` (puro) y `functions/src/limits.ts` (`getTier`, `checkAndConsume` en transacción, `consumeOrReject`); los 4 endpoints de análisis cuentan; regla `private/` con tests de emulador; en la app, `LimitReachedError`, `useEntitlements` y mensajes amables.
@@ -360,7 +376,7 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - **Catálogo de alimentos conocidos** en las herramientas: complementos, luego el plan, luego las estimaciones (gana el último). Un nombre más corto encuentra uno más largo ("queso" → "Queso tierno"), nunca al revés ("plátano maduro frito" no es "plátano maduro cocido": hay que estimarlo). Misma unidad o nada.
   - **`estimateMeal` suma la comida estimada al día de esa respuesta**, así `getPlanOptions` y `getDaySummary` ya ven los presupuestos nuevos.
   - **Topes por mensaje** (`TOOL_LIMITS`): 8 llamadas a herramientas, 2 estimaciones, 3 propuestas y 30 días hacia atrás.
-  - **Modelo del chat:** el del plan (`PLAN_LIMITS[tier].chatModel`, hoy `light`), con `thinkingLevel: LOW` y 1024 tokens de salida. **`thinkingLevel` no se verificó con el modelo real.** El timeout de `chatPive` es 120 s.
+  - **Modelo del chat:** el del plan (`PLAN_LIMITS[tier].chatModel`, hoy `light`), con `thinkingLevel: LOW` y 1024 tokens de salida (2048 desde los ajustes del mismo día, abajo). **`thinkingLevel` no se verificó con el modelo real.** El timeout de `chatPive` es 120 s.
   - **El resumen** usa el modelo `light` y cuenta como uso de `chat`.
   - **`noticeSeenAt` se guarda después de guardar la sesión:** si el modelo falla, el siguiente mensaje vuelve a mostrar el aviso.
   - **`estimateFood` acepta el país** del perfil (hoy no hay, porque la ubicación está apagada).

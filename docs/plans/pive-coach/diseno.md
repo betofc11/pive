@@ -225,7 +225,7 @@ Se calcula para calorías y para cada macro.
 3. Las ordena por ajuste: proteína primero, luego calorías.
 4. Para cada opción:
    - **Brecha chica** (±10% de las kcal y ±5 g de proteína) → **tal cual**.
-   - **Falta** → **complementos**: primero alimentos que ya están en tu plan, luego la tabla curada. Calcula los gramos para cerrar el macro que más falta, redondeados a porciones razonables. Devuelve los 3 mejores.
+   - **Falta** → **complementos**: primero los alimentos de ese mismo tiempo en tu plan, luego los del resto del plan y luego la tabla curada. En el desayuno no se sugieren comidas de almuerzo o cena (pollo, atún, carne molida…). Calcula los gramos para cerrar el macro que más falta, redondeados a porciones razonables. Devuelve los 3 mejores.
    - **Sobra** → **reducir la porción** del ingrediente que más aporta del macro que sobra. Nunca a cero, nunca eliminar la comida.
 
 **La tabla curada de complementos:**
@@ -258,14 +258,14 @@ COMIDAS DE HOY (martes, ahora 11:50):
 - Cena · pendiente · última del día · ~515 kcal · P 39
 RESTANTE DEL DÍA: 1,290 kcal · P 97
 
-TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste):
-1. Opción 2: arroz 100 g + carne molida 120 g → ~500 kcal · P 35
+TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste; cada opción lleva su número en el plan):
+Opción 2: arroz 100 g + carne molida 120 g → ~500 kcal · P 35
    Falta: P +10 · ~100 kcal
    Complementos:
    a) queso tierno 40 g → +7 P · +100 kcal (está en tu plan, en el desayuno)
    b) claras de huevo 3 (~100 g) → +11 P · +50 kcal
    c) atún en agua 50 g → +13 P · +60 kcal
-2. Opción 1: pollo 120 g + papa 150 g + ensalada → ~430 kcal · P 38
+Opción 1: pollo 120 g + papa 150 g + ensalada → ~430 kcal · P 38
    Falta: P +7 · ~170 kcal
    ...
 ```
@@ -468,7 +468,8 @@ Tocar un atajo envía el mensaje directamente. La tarjeta muestra el campo y los
 | `getDaySummary` | Comidas de hoy por tiempo, presupuestos, restante y entreno |
 | `getPlanOptions(slot)` | Opciones del plan para ese tiempo, ajustadas |
 | `estimateMeal` | Ingredientes, macros, supuestos y tiempo sugerido (no registra) |
-| `proposeMealLog` | Una propuesta que la app confirma |
+| `proposePlanOption` | Una opción del plan, con su complemento o reducción, como propuesta que la app confirma (la arma el código) |
+| `proposeMealLog` | Cualquier otra comida como propuesta que la app confirma |
 | `getTraining` | Plan de entreno del día e historial |
 
 ### 6.3 "Estoy fuera"
