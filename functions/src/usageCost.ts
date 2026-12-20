@@ -4,7 +4,8 @@ import { dateKeyToUtcMs } from "./shared/dates";
 
 /**
  * Each feature that calls the AI or a paid API. 'location' only counts Geocoding calls (no tokens). 'chat' counts
- * every model call of a chat message (tool rounds, the meal estimate and the summary). Phase 4 adds 'routine'.
+ * every model call of a chat message (tool rounds, the meal estimate and the summary). 'routine' is the generator
+ * (generarPlanEntrenamiento); an uploaded routine is 'workoutPlan'.
  */
 export type UsageFeature =
   | "advice"
@@ -15,7 +16,8 @@ export type UsageFeature =
   | "workoutPlan"
   | "memory"
   | "location"
-  | "chat";
+  | "chat"
+  | "routine";
 
 export interface FeatureUsage {
   calls: number;

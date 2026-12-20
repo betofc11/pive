@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { Alert } from '../../src/lib/alert';
 import * as Haptics from 'expo-haptics';
-import { Upload, AlertCircle } from 'lucide-react-native';
+import { Upload, AlertCircle, Sparkles } from 'lucide-react-native';
 import { analyzeWorkoutPlan, LimitReachedError } from '../../src/services/geminiService';
 import { limitReachedMessage } from '../../src/lib/limits';
 import { finishWorkoutSession, saveWorkoutPlan, startWorkoutSession, toggleExerciseDone } from '../../src/services/workoutService';
@@ -18,11 +18,15 @@ import { getLocalDateString, readUriAsBase64 } from '../../src/lib/utils';
 import { ActiveWorkout, ActiveWorkoutSkeleton } from '../../src/components/coach/ActiveWorkout';
 import { WorkoutPlanUpload } from '../../src/components/coach/WorkoutPlanUpload';
 import { WorkoutPlanDays } from '../../src/components/coach/WorkoutPlanDays';
+import { RoutineGenerator } from '../../src/components/coach/RoutineGenerator';
+import { DEFAULT_ROUTINE_FORM, type RoutineForm } from '../../src/lib/routineForm';
 
 export default function CoachScreen() {
   const { user, profile, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The generator's form when it's open (prefilled from the chat later), null when closed
+  const [generatorForm, setGeneratorForm] = useState<RoutineForm | null>(null);
   const { setScrolled, setGlobalLoading, setGlobalLoadingMessage } = useHeaderScroll();
 
   // Personal records (PRs) in real time, shown on each exercise of the active workout
@@ -174,10 +178,20 @@ export default function CoachScreen() {
             <Text style={styles.subtitle}>Estructura tu entrenamiento con Pive AI.</Text>
           </View>
 
-          {currentPlan && (
-            <Pressable style={styles.reUploadBtn} onPress={pickDocument}>
-              {loading ? <ActivityIndicator size="small" color={Theme.colors.primary} /> : <Upload size={20} color={Theme.colors.primary} />}
-            </Pressable>
+          {currentPlan && !generatorForm && (
+            <View style={styles.headerButtons}>
+              <Pressable
+                style={styles.reUploadBtn}
+                onPress={() => setGeneratorForm(DEFAULT_ROUTINE_FORM)}
+                accessibilityRole="button"
+                accessibilityLabel="Generar rutina con Pive"
+              >
+                <Sparkles size={20} color={Theme.colors.primary} />
+              </Pressable>
+              <Pressable style={styles.reUploadBtn} onPress={pickDocument} accessibilityRole="button" accessibilityLabel="Subir otra rutina">
+                {loading ? <ActivityIndicator size="small" color={Theme.colors.primary} /> : <Upload size={20} color={Theme.colors.primary} />}
+              </Pressable>
+            </View>
           )}
         </View>
 
@@ -188,8 +202,34 @@ export default function CoachScreen() {
           </View>
         )}
 
+        {generatorForm && user && (
+          <RoutineGenerator
+            uid={user.uid}
+            initialForm={generatorForm}
+            hasPlan={!!currentPlan}
+            onClose={() => setGeneratorForm(null)}
+            onSaved={() => setGeneratorForm(null)}
+          />
+        )}
+
+        {/* No plan yet: generate one, or upload the one you have */}
+        {!currentPlan && !generatorForm && files.length === 0 && !loading && (
+          <Pressable
+            style={styles.generateCard}
+            onPress={() => setGeneratorForm(DEFAULT_ROUTINE_FORM)}
+            accessibilityRole="button"
+            accessibilityLabel="Generar rutina con Pive"
+          >
+            <Sparkles size={24} color={Theme.colors.primary} />
+            <View style={styles.generateCardText}>
+              <Text style={styles.generateTitle}>Generar rutina</Text>
+              <Text style={styles.generateSubtitle}>Fuerza, carrera y movilidad, según tu objetivo y tu tiempo</Text>
+            </View>
+          </Pressable>
+        )}
+
         {/* Upload files setup (If no plan exists, or showing files selected) */}
-        {(!currentPlan || files.length > 0) && !loading && (
+        {!generatorForm && (!currentPlan || files.length > 0) && !loading && (
           <WorkoutPlanUpload
             files={files}
             loading={loading}
@@ -202,7 +242,7 @@ export default function CoachScreen() {
           />
         )}
 
-        {currentPlan && files.length === 0 && (
+        {currentPlan && files.length === 0 && !generatorForm && (
           <WorkoutPlanDays plan={currentPlan} days={planDays} onStartWorkout={handleStartWorkout} />
         )}
       </ScrollView>
@@ -239,6 +279,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Theme.colors.onSurfaceVariant,
     marginTop: 4,
+  },
+  headerButtons: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  generateCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    backgroundColor: Theme.colors.surfaceContainer,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: Theme.colors.primary + '33',
+    padding: 20,
+    minHeight: 44,
+  },
+  generateCardText: {
+    flex: 1,
+    gap: 4,
+  },
+  generateTitle: {
+    fontFamily: Theme.fonts.headline,
+    fontSize: 16,
+    color: Theme.colors.onSurface,
+  },
+  generateSubtitle: {
+    fontFamily: Theme.fonts.body,
+    fontSize: 13,
+    color: Theme.colors.onSurfaceVariant,
   },
   reUploadBtn: {
     width: 44,
