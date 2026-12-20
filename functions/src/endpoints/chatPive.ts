@@ -171,6 +171,7 @@ export const chatPive = aiEndpoint(
       toolCalls: loop.toolCalls,
       toolErrors: loop.toolErrors,
       proposals: tools.state.proposals.length,
+      routineSuggestion: tools.state.routineSuggestion !== null,
     });
 
     // 5. Save the turn. Append-only, in a transaction: a message sent meanwhile from another device isn't lost
@@ -182,6 +183,7 @@ export const chatPive = aiEndpoint(
       text: cleanReply(loop.text),
       createdAt: Date.now(),
       ...(proposals.length > 0 ? { proposalIds: proposals.map((p) => p.id) } : {}),
+      ...(tools.state.routineSuggestion ? { routineSuggestion: tools.state.routineSuggestion } : {}),
     };
     await db.runTransaction(async (tx) => {
       const stored = parseCoachSession((await tx.get(sessionRef)).data()) ?? session;

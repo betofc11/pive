@@ -139,6 +139,9 @@ export interface RoutineRequest {
   notes?: string;
 }
 
+/** What the chat suggests for the generator (openRoutineGenerator): any field of the form, already validated */
+export type RoutineSuggestion = Partial<RoutineRequest>;
+
 /**
  * generarPlanEntrenamiento response: a preview, not saved (the app saves it with saveWorkoutPlan). The server adds
  * the injuries, schedule and equipment from the memory and the best record per exercise. 429 with
@@ -178,6 +181,8 @@ export interface ChatMessage {
   feedback?: 'up' | 'down';
   /** Pive's message: the proposals it made (in CoachSession.proposals), shown under it */
   proposalIds?: string[];
+  /** Pive's message (since phase 4): the routine generator's form, prefilled; the app shows "Abrir el generador" */
+  routineSuggestion?: RoutineSuggestion;
 }
 
 /** A meal ready to log from the chat. Its macros are the sum of its ingredients, calculated in code */

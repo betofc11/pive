@@ -99,7 +99,7 @@ const error = (result: { output: string } | { error: string }) => {
 };
 
 it('declares every tool with a JSON Schema for its arguments', () => {
-  expect(CHAT_TOOL_NAMES).toEqual(['getDaySummary', 'getPlanOptions', 'estimateMeal', 'proposePlanOption', 'proposeMealLog', 'getTraining']);
+  expect(CHAT_TOOL_NAMES).toEqual(['getDaySummary', 'getPlanOptions', 'estimateMeal', 'proposePlanOption', 'proposeMealLog', 'getTraining', 'openRoutineGenerator']);
   for (const declaration of CHAT_TOOL_DECLARATIONS) {
     expect(declaration.description.length).toBeGreaterThan(20);
     expect(declaration.parametersJsonSchema).toMatchObject({ type: 'object' });
@@ -428,6 +428,18 @@ it("getTraining: the plan, today's and the last week's workouts, and the next da
     'SIGUIENTE DÍA DEL PLAN (después del último que hizo): Empuje',
     'EN CURSO AHORA: Empuje',
   ]);
+});
+
+it('openRoutineGenerator keeps only the valid fields, and the last call wins', async () => {
+  const { execute, state } = setup();
+  output(await execute('openRoutineGenerator', { goal: 'marathon', daysPerWeek: 4 }));
+  expect(state.routineSuggestion).toEqual({ daysPerWeek: 4 });
+
+  const text = output(
+    await execute('openRoutineGenerator', { goal: '10k', daysPerWeek: 9, minutesPerSession: 50, level: 'beginner', currentRunKmPerWeek: 12, easyPace: '6:30', notes: '  rodilla  ' }),
+  );
+  expect(state.routineSuggestion).toEqual({ goal: '10k', minutesPerSession: 50, level: 'beginner', currentRunKmPerWeek: 12, easyPace: '6:30/km', notes: 'rodilla' });
+  expect(text).toBe('Generador listo (objetivo Correr 10k, 50 min por sesión): la app le muestra el botón "Abrir el generador". Ahí revisa el formulario y genera la rutina; no digas que ya está hecha.');
 });
 
 describe('execute', () => {

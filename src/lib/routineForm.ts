@@ -1,5 +1,5 @@
 // The routine generator's form: what the user types (text) → the request generarPlanEntrenamiento validates.
-import { ROUTINE_GOALS, ROUTINE_LEVELS, type RoutineGoal, type RoutineLevel, type RoutineRequest } from '../../functions/src/shared/api';
+import { ROUTINE_GOALS, ROUTINE_LEVELS, type RoutineGoal, type RoutineLevel, type RoutineRequest, type RoutineSuggestion } from '../../functions/src/shared/api';
 import { normalizePace } from '../../functions/src/shared/workouts/types';
 
 export const ROUTINE_GOAL_LABELS: Record<RoutineGoal, string> = {
@@ -98,3 +98,22 @@ export function routineFormFromParams(params: Record<string, unknown>, base: Rou
   if (typeof params.notes === 'string') form.notes = params.notes.slice(0, ROUTINE_NOTES_MAX);
   return form;
 }
+
+/** The fields of a suggestion that go in the route's params, so the Coach screen can open the generator with them */
+const SUGGESTION_KEYS = ['goal', 'level', 'daysPerWeek', 'minutesPerSession', 'currentRunKmPerWeek', 'easyPace', 'notes'] as const;
+
+/**
+ * The Coach route's params that open the generator prefilled with a chat suggestion. `generate` changes on every
+ * tap, so opening the same suggestion twice works.
+ */
+export function routineSuggestionParams(suggestion: RoutineSuggestion, now: number = Date.now()): Record<string, string> {
+  const params: Record<string, string> = { generate: String(now) };
+  for (const key of SUGGESTION_KEYS) {
+    const value = suggestion[key];
+    if (value !== undefined && value !== '') params[key] = String(value);
+  }
+  return params;
+}
+
+/** The params to clear once the generator opened, so going back to the tab doesn't open it again */
+export const ROUTINE_PARAM_KEYS = ['generate', ...SUGGESTION_KEYS] as const;

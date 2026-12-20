@@ -14,6 +14,7 @@ import { isSessionActive } from "../shared/chat";
 import { isClockTime, isDateKey } from "../shared/dates";
 import { isMacros } from "../shared/macros";
 import { isMealSlot } from "../shared/meals/slots";
+import { parseRoutineSuggestion } from "../ai/tasks/routine";
 
 export { SESSION_IDLE_MS } from "../shared/chat";
 /** With more user turns than this not yet summarized, the oldest ones go into the summary… */
@@ -46,6 +47,7 @@ function parseMessage(raw: unknown): ChatMessage | null {
     const ids = m.proposalIds.filter((id): id is string => typeof id === "string");
     if (ids.length > 0) message.proposalIds = ids;
   }
+  if (m.routineSuggestion && typeof m.routineSuggestion === "object") message.routineSuggestion = parseRoutineSuggestion(m.routineSuggestion);
   return message;
 }
 

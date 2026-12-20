@@ -2,10 +2,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { Alert } from '../../src/lib/alert';
 import * as Haptics from 'expo-haptics';
-import { Upload, AlertCircle, Sparkles } from 'lucide-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Upload, AlertCircle, Sparkles, Footprints } from 'lucide-react-native';
 import { analyzeWorkoutPlan, LimitReachedError } from '../../src/services/geminiService';
 import { limitReachedMessage } from '../../src/lib/limits';
-import { finishWorkoutSession, saveWorkoutPlan, startWorkoutSession, toggleExerciseDone } from '../../src/services/workoutService';
+import { finishWorkoutSession, saveWorkoutPlan, setBlockDone, startWorkoutSession, toggleExerciseDone } from '../../src/services/workoutService';
 import { useAuth } from '../../src/hooks/useAuth';
 import { usePersonalRecords } from '../../src/hooks/usePersonalRecords';
 import { useWorkoutFiles } from '../../src/hooks/useWorkoutFiles';
@@ -13,13 +14,15 @@ import { handleFirestoreError, OperationType } from '../../src/firebase';
 import { Theme } from '../../src/theme';
 import { useHeaderScroll } from './_layout';
 import { WorkoutDayV2 } from '../../src/types';
+import type { RunResult } from '../../functions/src/shared/workouts/types';
 import { normalizeActiveSession, normalizeWorkoutDays, sessionHasProgress } from '../../functions/src/shared/workouts/types';
 import { getLocalDateString, readUriAsBase64 } from '../../src/lib/utils';
 import { ActiveWorkout, ActiveWorkoutSkeleton } from '../../src/components/coach/ActiveWorkout';
 import { WorkoutPlanUpload } from '../../src/components/coach/WorkoutPlanUpload';
 import { WorkoutPlanDays } from '../../src/components/coach/WorkoutPlanDays';
 import { RoutineGenerator } from '../../src/components/coach/RoutineGenerator';
-import { DEFAULT_ROUTINE_FORM, type RoutineForm } from '../../src/lib/routineForm';
+import { ManualRunDialog } from '../../src/components/coach/ManualRunDialog';
+import { DEFAULT_ROUTINE_FORM, ROUTINE_PARAM_KEYS, routineFormFromParams, type RoutineForm } from '../../src/lib/routineForm';
 
 export default function CoachScreen() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -27,11 +30,20 @@ export default function CoachScreen() {
   const [error, setError] = useState<string | null>(null);
   // The generator's form when it's open (prefilled from the chat later), null when closed
   const [generatorForm, setGeneratorForm] = useState<RoutineForm | null>(null);
+  const [manualRunOpen, setManualRunOpen] = useState(false);
   const { setScrolled, setGlobalLoading, setGlobalLoadingMessage } = useHeaderScroll();
 
   // Personal records (PRs) in real time, shown on each exercise of the active workout
   const personalRecords = usePersonalRecords(user?.uid);
   const { files, pickDocument, pickImages, takePhoto, removeFile, clearFiles } = useWorkoutFiles(setError);
+
+  // The chat's "Abrir el generador" lands here with the suggested form in the params (routineSuggestionParams)
+  const params = useLocalSearchParams<Record<string, string>>();
+  useEffect(() => {
+    if (!params.generate) return;
+    setGeneratorForm(routineFormFromParams(params));
+    router.setParams(Object.fromEntries(ROUTINE_PARAM_KEYS.map((key) => [key, undefined])));
+  }, [params]);
 
   // Reset scroll status when navigating away
   useEffect(() => {
@@ -110,6 +122,13 @@ export default function CoachScreen() {
     }
   };
 
+  // Errors go back to the card, which shows them
+  const handleSetBlockDone = async (blockIndex: number, done: boolean, result?: RunResult) => {
+    if (!user || !activeSession) return;
+    await setBlockDone(user.uid, activeSession, blockIndex, done, result);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
   const handleFinishWorkout = () => {
     if (!user || !activeSession) return;
     // A session with nothing checked off isn't saved to the history (e.g. one started by mistake)
@@ -154,6 +173,7 @@ export default function CoachScreen() {
         personalRecords={personalRecords}
         userId={user?.uid}
         onToggleExercise={handleToggleExercise}
+        onSetBlockDone={handleSetBlockDone}
         onFinish={handleFinishWorkout}
       />
     );
@@ -245,7 +265,21 @@ export default function CoachScreen() {
         {currentPlan && files.length === 0 && !generatorForm && (
           <WorkoutPlanDays plan={currentPlan} days={planDays} onStartWorkout={handleStartWorkout} />
         )}
+
+        {!generatorForm && files.length === 0 && !loading && (
+          <Pressable
+            style={styles.manualRunBtn}
+            onPress={() => setManualRunOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar actividad suelta"
+          >
+            <Footprints size={18} color={Theme.colors.secondary} />
+            <Text style={styles.manualRunText}>Registrar actividad suelta</Text>
+          </Pressable>
+        )}
       </ScrollView>
+
+      {user && <ManualRunDialog uid={user.uid} isOpen={manualRunOpen} onClose={() => setManualRunOpen(false)} />}
     </View>
   );
 }
@@ -279,6 +313,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Theme.colors.onSurfaceVariant,
     marginTop: 4,
+  },
+  manualRunBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    minHeight: 48,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Theme.colors.secondary + '55',
+    backgroundColor: Theme.colors.surfaceContainer,
+  },
+  manualRunText: {
+    fontFamily: Theme.fonts.bodyBold,
+    fontSize: 14,
+    color: Theme.colors.secondary,
   },
   headerButtons: {
     flexDirection: 'row',

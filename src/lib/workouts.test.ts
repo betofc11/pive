@@ -1,5 +1,16 @@
 import type { ActiveWorkoutSessionV2, WorkoutDayV2 } from '../../functions/src/shared/workouts/types';
-import { buildManualRun, buildSession, completedFromSession, markBlock, toggleExercise } from './workouts';
+import {
+  buildManualRun,
+  buildSession,
+  completedFromSession,
+  formatRunResult,
+  markBlock,
+  parseDurationMin,
+  recentDateKeys,
+  recentDateLabel,
+  runResultFromInputs,
+  toggleExercise,
+} from './workouts';
 
 const day: WorkoutDayV2 = {
   name: 'Día 2 - Pierna + carrera',
@@ -86,5 +97,42 @@ describe('buildManualRun', () => {
     expect(buildManualRun('u1', { date: '2026-12-21', runType: 'easy', distanceKm: 5 }, now)).toBeNull();
     expect(buildManualRun('u1', { date: '2026-02-31', runType: 'easy', distanceKm: 5 }, now)).toBeNull();
     expect(buildManualRun('u1', { date: 'ayer', runType: 'easy', distanceKm: 5 }, now)).toBeNull();
+  });
+});
+
+describe('run result inputs', () => {
+  it('reads minutes, mm:ss and h:mm:ss', () => {
+    expect(parseDurationMin('32')).toBe(32);
+    expect(parseDurationMin('32,5')).toBe(32.5);
+    expect(parseDurationMin('32:15')).toBe(32.3);
+    expect(parseDurationMin('1:05:30')).toBe(65.5);
+    expect(parseDurationMin('0')).toBeNull();
+    expect(parseDurationMin('media hora')).toBeNull();
+    expect(parseDurationMin('32:75')).toBeNull();
+  });
+
+  it('builds the result from what was typed, every field optional', () => {
+    expect(runResultFromInputs({ distance: '5,2', time: '31:00', rpe: '6' })).toEqual({ ok: true, result: { distanceKm: 5.2, durationMin: 31, rpe: 6 } });
+    expect(runResultFromInputs({ distance: '', time: '', rpe: '' })).toEqual({ ok: true, result: undefined });
+    expect(runResultFromInputs({ distance: 'cinco', time: '', rpe: '' })).toMatchObject({ ok: false, error: expect.stringMatching(/distancia/) });
+    expect(runResultFromInputs({ distance: '', time: 'x', rpe: '' })).toMatchObject({ ok: false, error: expect.stringMatching(/tiempo/) });
+    expect(runResultFromInputs({ distance: '', time: '', rpe: '11' })).toMatchObject({ ok: false, error: expect.stringMatching(/RPE/) });
+  });
+
+  it('formats a logged result', () => {
+    expect(formatRunResult({ distanceKm: 5.2, durationMin: 31.3, rpe: 6 })).toBe('5,2 km · 31 min · RPE 6');
+    expect(formatRunResult(undefined)).toBe('');
+  });
+});
+
+describe('recent dates', () => {
+  const now = new Date(2026, 11, 2, 8, 0); // Wed Dec 2
+
+  it('lists the last days, today first, across a month', () => {
+    expect(recentDateKeys(now, 4)).toEqual(['2026-12-02', '2026-12-01', '2026-11-30', '2026-11-29']);
+  });
+
+  it('labels them', () => {
+    expect(['2026-12-02', '2026-12-01', '2026-11-30'].map((k) => recentDateLabel(k, now))).toEqual(['Hoy', 'Ayer', 'Lun 30']);
   });
 });

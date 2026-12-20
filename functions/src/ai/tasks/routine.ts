@@ -2,7 +2,15 @@
 // test it: the endpoint loads the memory and the records and calls the model.
 import { PIVE_CORE } from "../prompts/core";
 import { TRAINING_RULES } from "../prompts/training";
-import { ROUTINE_GOALS, ROUTINE_LEVELS, type RoutineGoal, type RoutineLevel, type RoutineRequest, type RoutineResponse } from "../../shared/api";
+import {
+  ROUTINE_GOALS,
+  ROUTINE_LEVELS,
+  type RoutineGoal,
+  type RoutineLevel,
+  type RoutineRequest,
+  type RoutineResponse,
+  type RoutineSuggestion,
+} from "../../shared/api";
 import type { CoachMemory, MemoryCategory } from "../../shared/memory/memory";
 import { MEMORY_CATEGORY_LABELS } from "../../shared/memory/memory";
 import { canonicalExerciseName } from "../../shared/workouts/exercises";
@@ -22,7 +30,7 @@ Arma una semana tipo con exactamente los días de entrenamiento que pide el usua
 
 export const ROUTINE_INSTRUCTION = `${PIVE_CORE}\n\n${TRAINING_RULES}\n\n${ROUTINE_TASK}`;
 
-const GOAL_LABELS: Record<RoutineGoal, string> = {
+export const GOAL_LABELS: Record<RoutineGoal, string> = {
   strength: "Fuerza (la carrera es complemento)",
   "5k": "Correr 5k",
   "10k": "Correr 10k",
@@ -69,6 +77,27 @@ export function validateRoutineRequest(body: unknown): Validated<RoutineRequest>
     if (notes) value.notes = notes;
   }
   return { ok: true, value };
+}
+
+/** The fields of a suggestion (the chat's, or one saved in a session) that would pass validateRoutineRequest */
+export function parseRoutineSuggestion(raw: unknown): RoutineSuggestion {
+  const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const suggestion: RoutineSuggestion = {};
+  if ((ROUTINE_GOALS as readonly unknown[]).includes(b.goal)) suggestion.goal = b.goal as RoutineGoal;
+  if ((ROUTINE_LEVELS as readonly unknown[]).includes(b.level)) suggestion.level = b.level as RoutineLevel;
+  const days = intIn(b.daysPerWeek, ROUTINE_LIMITS.minDays, ROUTINE_LIMITS.maxDays);
+  if (days !== null) suggestion.daysPerWeek = days;
+  const minutes = intIn(b.minutesPerSession, ROUTINE_LIMITS.minMinutes, ROUTINE_LIMITS.maxMinutes);
+  if (minutes !== null) suggestion.minutesPerSession = minutes;
+  const km = b.currentRunKmPerWeek;
+  if (typeof km === "number" && Number.isFinite(km) && km >= 0 && km <= ROUTINE_LIMITS.maxRunKm) suggestion.currentRunKmPerWeek = Math.round(km * 10) / 10;
+  const pace = normalizePace(b.easyPace);
+  if (pace) suggestion.easyPace = pace;
+  if (typeof b.notes === "string") {
+    const notes = b.notes.replace(/\s+/g, " ").trim().slice(0, ROUTINE_LIMITS.maxNotes);
+    if (notes) suggestion.notes = notes;
+  }
+  return suggestion;
 }
 
 const MEMORY_FOR_ROUTINES: MemoryCategory[] = ["injury", "schedule", "equipment"];

@@ -110,3 +110,71 @@ export function buildManualRun(uid: string, input: ManualRunInput, now: Date = n
     source: 'manual',
   };
 }
+
+/** "32" (minutes), "32:15" (mm:ss) or "1:05:30" (h:mm:ss) → minutes; null if it isn't a time */
+export function parseDurationMin(text: string): number | null {
+  const t = text.trim();
+  if (/^\d+([.,]\d+)?$/.test(t)) {
+    const minutes = Number(t.replace(',', '.'));
+    return minutes > 0 ? minutes : null;
+  }
+  const match = /^(?:(\d+):)?(\d{1,3}):([0-5]\d)$/.exec(t);
+  if (!match) return null;
+  const minutes = Number(match[1] ?? 0) * 60 + Number(match[2]) + Number(match[3]) / 60;
+  return minutes > 0 ? Math.round(minutes * 10) / 10 : null;
+}
+
+export interface RunResultInputs {
+  distance: string;
+  time: string;
+  rpe: string;
+}
+
+export const EMPTY_RUN_INPUTS: RunResultInputs = { distance: '', time: '', rpe: '' };
+
+/** What the user typed after a run → its result (every field optional), or what to fix in Spanish */
+export function runResultFromInputs(inputs: RunResultInputs): { ok: true; result?: RunResult } | { ok: false; error: string } {
+  const raw: RunResult = {};
+  if (inputs.distance.trim()) {
+    const km = Number(inputs.distance.trim().replace(',', '.'));
+    if (!Number.isFinite(km) || km <= 0 || km > 200) return { ok: false, error: 'Escribe la distancia en km (por ejemplo 5,2).' };
+    raw.distanceKm = km;
+  }
+  if (inputs.time.trim()) {
+    const minutes = parseDurationMin(inputs.time);
+    if (minutes === null || minutes > 600) return { ok: false, error: 'Escribe el tiempo en minutos (32) o como 32:15.' };
+    raw.durationMin = minutes;
+  }
+  if (inputs.rpe.trim()) {
+    const rpe = Number(inputs.rpe.trim());
+    if (!Number.isInteger(rpe) || rpe < 1 || rpe > 10) return { ok: false, error: 'El esfuerzo (RPE) va de 1 a 10.' };
+    raw.rpe = rpe;
+  }
+  return { ok: true, result: normalizeRunResult(raw) };
+}
+
+/** "5,2 km · 31 min · RPE 6": what a done run logged */
+export function formatRunResult(result: RunResult | undefined): string {
+  if (!result) return '';
+  const parts: string[] = [];
+  if (result.distanceKm) parts.push(`${String(result.distanceKm).replace('.', ',')} km`);
+  if (result.durationMin) parts.push(`${Math.round(result.durationMin)} min`);
+  if (result.rpe) parts.push(`RPE ${result.rpe}`);
+  return parts.join(' · ');
+}
+
+/** The last `count` local dates, today first: the days a manual activity can be logged on */
+export function recentDateKeys(now: Date = new Date(), count = 7): string[] {
+  return Array.from({ length: count }, (_, i) => getLocalDateString(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12)));
+}
+
+const WEEKDAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+/** "Hoy", "Ayer", or the weekday and day ("Mar 15") */
+export function recentDateLabel(dateKey: string, now: Date = new Date()): string {
+  const keys = recentDateKeys(now, 2);
+  if (dateKey === keys[0]) return 'Hoy';
+  if (dateKey === keys[1]) return 'Ayer';
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return `${WEEKDAYS[new Date(y, m - 1, d, 12).getDay()]} ${d}`;
+}

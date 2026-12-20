@@ -6,7 +6,8 @@
 // CHAT_TASK (ai/tasks/chat.ts) when to use it. `run` returns the text the model reads; throwing gives it the error.
 import { formatDayContext, formatMacrosShort, formatSlotPlan } from "../ai/context/day";
 import { buildDayState, type DayMeal, type DayState, describeIngredients, planFitsForSlot, withMeals } from "../ai/context/dayState";
-import type { FoodAnalysis, MealProposal } from "../shared/api";
+import { ROUTINE_GOALS, ROUTINE_LEVELS, type FoodAnalysis, type MealProposal, type RoutineSuggestion } from "../shared/api";
+import { GOAL_LABELS, parseRoutineSuggestion } from "../ai/tasks/routine";
 import { dateKeyToUtcMs, isDateKey, isoToLocalClock, weekdayLabel } from "../shared/dates";
 import { type IngredientWithMacros, mealMacrosFromIngredients, rescaleIngredient } from "../shared/ingredients";
 import { isMacros, type Macros, roundMacros, scaleMacros } from "../shared/macros";
@@ -53,6 +54,8 @@ export interface ToolState {
   /** Foods with known macros: proposeMealLog only takes these */
   catalog: KnownFood[];
   proposals: MealProposal[];
+  /** openRoutineGenerator's form, if it was called (the last call wins): it goes with the reply */
+  routineSuggestion: RoutineSuggestion | null;
   estimates: number;
   calls: number;
 }
@@ -489,7 +492,42 @@ const getTraining: ChatTool = {
   },
 };
 
-const TOOLS: Record<string, ChatTool> = { getDaySummary, getPlanOptions, estimateMeal, proposePlanOption, proposeMealLog, getTraining };
+const openRoutineGenerator: ChatTool = {
+  description:
+    "Deja listo el generador de rutinas de la app, prellenado con lo que sabes de lo que quiere: el usuario lo abre con un botón, revisa y genera. Pasa solo lo que te dijo o sabes.",
+  parameters: {
+    type: "object",
+    properties: {
+      goal: { type: "string", enum: [...ROUTINE_GOALS], description: "strength: fuerza; 5k, 10k, half (21k): carrera; mixed: híbrido" },
+      daysPerWeek: { type: "integer", description: "2 a 7" },
+      minutesPerSession: { type: "integer", description: "20 a 180" },
+      level: { type: "string", enum: [...ROUTINE_LEVELS] },
+      currentRunKmPerWeek: { type: "number", description: "Km que corre hoy por semana" },
+      easyPace: { type: "string", description: "Su ritmo suave, como \"6:15/km\"" },
+      notes: { type: "string", description: "Lo que el generador debe tener en cuenta, en pocas palabras (máximo 300 caracteres)" },
+    },
+  },
+  run(args, _ctx, state) {
+    const suggestion = parseRoutineSuggestion(args);
+    state.routineSuggestion = suggestion;
+    const parts = [
+      suggestion.goal ? `objetivo ${GOAL_LABELS[suggestion.goal]}` : "",
+      suggestion.daysPerWeek ? `${suggestion.daysPerWeek} días` : "",
+      suggestion.minutesPerSession ? `${suggestion.minutesPerSession} min por sesión` : "",
+    ].filter(Boolean);
+    return `Generador listo${parts.length ? ` (${parts.join(", ")})` : ""}: la app le muestra el botón "Abrir el generador". Ahí revisa el formulario y genera la rutina; no digas que ya está hecha.`;
+  },
+};
+
+const TOOLS: Record<string, ChatTool> = {
+  getDaySummary,
+  getPlanOptions,
+  estimateMeal,
+  proposePlanOption,
+  proposeMealLog,
+  getTraining,
+  openRoutineGenerator,
+};
 
 /** For Gemini's config: tools: [{ functionDeclarations: CHAT_TOOL_DECLARATIONS }] */
 export const CHAT_TOOL_DECLARATIONS = Object.entries(TOOLS).map(([name, tool]) => ({
@@ -502,7 +540,7 @@ export const CHAT_TOOL_NAMES = Object.keys(TOOLS);
 
 /** The tools of one chat message, with their state: the proposals they made and the foods they know */
 export function createChatTools(ctx: ToolContext) {
-  const state: ToolState = { hypothetical: [], catalog: [], proposals: [], estimates: 0, calls: 0 };
+  const state: ToolState = { hypothetical: [], catalog: [], proposals: [], routineSuggestion: null, estimates: 0, calls: 0 };
   seedCatalog(state, ctx.profile?.nutritionalPlan as PlanLike | undefined);
 
   return {

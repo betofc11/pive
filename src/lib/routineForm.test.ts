@@ -1,4 +1,4 @@
-import { DEFAULT_ROUTINE_FORM, routineFormFromParams, routineRequestFromForm } from './routineForm';
+import { DEFAULT_ROUTINE_FORM, routineFormFromParams, routineRequestFromForm, routineSuggestionParams } from './routineForm';
 
 describe('routineRequestFromForm', () => {
   it('sends only what was filled in, cleaned', () => {
@@ -35,5 +35,13 @@ describe('routineFormFromParams', () => {
   it('caps the days at the largest option and ignores junk', () => {
     expect(routineFormFromParams({ daysPerWeek: 7, minutesPerSession: 'x', currentRunKmPerWeek: '-2' })).toEqual({ ...DEFAULT_ROUTINE_FORM, daysPerWeek: 6 });
     expect(routineFormFromParams({})).toEqual(DEFAULT_ROUTINE_FORM);
+  });
+});
+
+describe('routineSuggestionParams', () => {
+  it('turns a suggestion into route params that prefill the same form', () => {
+    const params = routineSuggestionParams({ goal: 'half', daysPerWeek: 5, easyPace: '6:00/km', notes: 'sin saltos' }, 42);
+    expect(params).toEqual({ generate: '42', goal: 'half', daysPerWeek: '5', easyPace: '6:00/km', notes: 'sin saltos' });
+    expect(routineFormFromParams(params)).toEqual({ ...DEFAULT_ROUTINE_FORM, goal: 'half', daysPerWeek: 5, easyPace: '6:00', notes: 'sin saltos' });
   });
 });

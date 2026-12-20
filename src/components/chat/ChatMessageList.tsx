@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ThumbsDown, ThumbsUp } from 'lucide-react-native';
+import { Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { NoticeBubble } from './NoticeBubble';
 import { ProposalCard } from './ProposalCard';
 import { Theme } from '../../theme';
 import { displayText, proposalsOf, type ChatViewMessage } from '../../lib/chat';
 import type { MealProposal } from '../../../functions/src/shared/api';
+import { routineSuggestionParams } from '../../lib/routineForm';
 import type { MealSlot } from '../../../functions/src/shared/meals/slots';
 
 type Feedback = 'up' | 'down' | null;
@@ -89,6 +90,17 @@ export function ChatMessageList({
                   onEdit={(slot) => onEditProposal(proposal, slot)}
                 />
               ))}
+              {message.routineSuggestion && (
+                <Pressable
+                  style={styles.routineButton}
+                  onPress={() => router.navigate({ pathname: '/coach', params: routineSuggestionParams(message.routineSuggestion!) })}
+                  accessibilityRole="button"
+                  accessibilityLabel="Abrir el generador de rutinas"
+                >
+                  <Sparkles size={16} color={Theme.colors.primary} />
+                  <Text style={styles.routineButtonText}>Abrir el generador</Text>
+                </Pressable>
+              )}
               {message.saved && (
                 <View style={styles.feedbackRow}>
                   <Pressable
@@ -126,6 +138,23 @@ export function ChatMessageList({
 }
 
 const styles = StyleSheet.create({
+  routineButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Theme.colors.primary,
+    backgroundColor: Theme.colors.primary + '1a',
+  },
+  routineButtonText: {
+    fontFamily: Theme.fonts.bodyBold,
+    fontSize: 13,
+    color: Theme.colors.primary,
+  },
   scroll: {
     flex: 1,
   },
