@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { Alert } from '../../src/lib/alert';
 import * as Haptics from 'expo-haptics';
@@ -12,7 +12,8 @@ import { useWorkoutFiles } from '../../src/hooks/useWorkoutFiles';
 import { handleFirestoreError, OperationType } from '../../src/firebase';
 import { Theme } from '../../src/theme';
 import { useHeaderScroll } from './_layout';
-import { WorkoutDay } from '../../src/types';
+import { WorkoutDayV2 } from '../../src/types';
+import { normalizeActiveSession, normalizeWorkoutDays, sessionHasProgress } from '../../functions/src/shared/workouts/types';
 import { getLocalDateString, readUriAsBase64 } from '../../src/lib/utils';
 import { ActiveWorkout, ActiveWorkoutSkeleton } from '../../src/components/coach/ActiveWorkout';
 import { WorkoutPlanUpload } from '../../src/components/coach/WorkoutPlanUpload';
@@ -34,7 +35,10 @@ export default function CoachScreen() {
   }, [setScrolled]);
 
   const currentPlan = profile?.workoutPlan;
-  const activeSession = profile?.activeWorkoutSession;
+  // Plans and sessions saved before phase 4 have `exercises`: the adapters read them as one strength block
+  const planDays = useMemo(() => normalizeWorkoutDays(currentPlan?.days), [currentPlan?.days]);
+  const storedSession = profile?.activeWorkoutSession;
+  const activeSession = useMemo(() => (storedSession ? normalizeActiveSession(storedSession) : null), [storedSession]);
 
   const handleUploadAll = async () => {
     if (!user || files.length === 0) return;
@@ -81,7 +85,7 @@ export default function CoachScreen() {
     }
   };
 
-  const handleStartWorkout = async (day: WorkoutDay) => {
+  const handleStartWorkout = async (day: WorkoutDayV2) => {
     if (!user) return;
     try {
       await startWorkoutSession(user.uid, day);
@@ -92,10 +96,10 @@ export default function CoachScreen() {
     }
   };
 
-  const handleToggleExercise = async (index: number) => {
+  const handleToggleExercise = async (blockIndex: number, exerciseIndex: number) => {
     if (!user || !activeSession) return;
     try {
-      await toggleExerciseDone(user.uid, activeSession, index);
+      await toggleExerciseDone(user.uid, activeSession, blockIndex, exerciseIndex);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (err) {
       console.error('Error toggling exercise:', err);
@@ -105,12 +109,12 @@ export default function CoachScreen() {
   const handleFinishWorkout = () => {
     if (!user || !activeSession) return;
     // A session with nothing checked off isn't saved to the history (e.g. one started by mistake)
-    const anyDone = activeSession.exercises.some((ex) => ex.done);
+    const anyDone = sessionHasProgress(activeSession);
     Alert.alert(
       'Terminar Entrenamiento',
       anyDone
         ? '¿Estás seguro de que deseas finalizar la rutina de hoy?'
-        : 'No marcaste ningún ejercicio, así que no se guardará en tu historial. ¿Terminar de todos modos?',
+        : 'No marcaste nada, así que no se guardará en tu historial. ¿Terminar de todos modos?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -199,7 +203,7 @@ export default function CoachScreen() {
         )}
 
         {currentPlan && files.length === 0 && (
-          <WorkoutPlanDays plan={currentPlan} onStartWorkout={handleStartWorkout} />
+          <WorkoutPlanDays plan={currentPlan} days={planDays} onStartWorkout={handleStartWorkout} />
         )}
       </ScrollView>
     </View>

@@ -43,7 +43,7 @@ Si una fase es grande, puede ir en varios PRs (cada archivo sugiere cómo partir
 | 1 · Comidas por tiempo + plan como base | `fase-1-comidas-por-tiempo.md` | Hecha (falta desplegar) | [#17](https://github.com/betofc11/pive/pull/17) | 0 |
 | 2 · Memoria + ubicación | `fase-2-memoria-ubicacion.md` | Hecha (falta desplegar). **Ubicación construida pero apagada** (pospuesta, ver abajo) | [#18](https://github.com/betofc11/pive/pull/18) | 0, 1 |
 | 3 · Chat + planes y límites | `fase-3-chat-limites.md` | Hecha (falta desplegar) | [#19](https://github.com/betofc11/pive/pull/19) | 1, 2 |
-| 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | Pendiente | — | 0 (2 y 3 opcionales) |
+| 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | En curso | — | 0 (2 y 3 opcionales) |
 | 5 · Apple Health | `fase-5-apple-health.md` | Pendiente (requiere app nativa) | — | 4 |
 
 Estados posibles: **Pendiente**, **En curso**, **Hecha**, **Bloqueada** (con el motivo).

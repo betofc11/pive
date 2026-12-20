@@ -1,5 +1,6 @@
 import { BodyMetricsHistory, CompletedWorkout, StrengthRecord, UserProfile } from '../types';
 import { formatNum } from './utils';
+import { formatWorkoutSummary } from '../../functions/src/shared/workouts/types';
 
 export type ActivityType = 'metrics' | 'record' | 'workout' | 'nutritionPlan' | 'workoutPlan';
 
@@ -20,6 +21,19 @@ export function formatDuration(ms: number): string {
   const mins = totalMins % 60;
   if (hours === 0) return `${mins} min`;
   return mins === 0 ? `${hours} h` : `${hours} h ${mins} min`;
+}
+
+/**
+ * "52 min · 4/5 ejercicios · 5 km". Uses the summary saved since phase 4; older workouts count their exercises. A
+ * manual activity without a time has no duration.
+ */
+export function workoutDetail(workout: CompletedWorkout): string {
+  const exercises = Array.isArray(workout.exercises) ? workout.exercises : [];
+  const done = workout.summary
+    ? formatWorkoutSummary(workout.summary)
+    : `${exercises.filter((ex) => ex.done).length}/${exercises.length} ejercicios`;
+  const elapsed = workout.finishedAt - workout.startedAt;
+  return [elapsed > 0 ? formatDuration(elapsed) : '', done].filter(Boolean).join(' · ');
 }
 
 /** Most recent first: body metrics updates, strength records, finished workouts and plan uploads. */
@@ -45,9 +59,9 @@ export function buildActivityItems(
     ...workouts.map((workout): ActivityItem => ({
       id: `workout-${workout.id}`,
       type: 'workout',
-      title: `Entrenamiento Completado · ${workout.dayName}`,
+      title: `${workout.source === 'manual' ? 'Actividad Registrada' : 'Entrenamiento Completado'} · ${workout.dayName}`,
       timestamp: workout.finishedAt,
-      detail: `${formatDuration(workout.finishedAt - workout.startedAt)} · ${workout.exercises.filter((ex) => ex.done).length}/${workout.exercises.length} ejercicios`,
+      detail: workoutDetail(workout),
     })),
   ];
 

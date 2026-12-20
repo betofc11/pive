@@ -1,0 +1,90 @@
+import type { ActiveWorkoutSessionV2, WorkoutDayV2 } from '../../functions/src/shared/workouts/types';
+import { buildManualRun, buildSession, completedFromSession, markBlock, toggleExercise } from './workouts';
+
+const day: WorkoutDayV2 = {
+  name: 'Día 2 - Pierna + carrera',
+  blocks: [
+    { kind: 'strength', exercises: [{ name: 'Sentadilla', sets: '4', reps: '6', description: '' }, { name: 'Zancadas', sets: '3', reps: '10', description: '' }] },
+    { kind: 'run', runType: 'easy', durationMin: 30, distanceKm: 5 },
+    { kind: 'mobility', durationMin: 10 },
+  ],
+};
+
+describe('session steps', () => {
+  const session = buildSession(day, 1000);
+
+  it('starts every block and exercise not done', () => {
+    expect(session.blocks.map((b) => (b.kind === 'strength' ? b.exercises.map((e) => e.done) : b.done))).toEqual([[false, false], false, false]);
+    expect(session).toMatchObject({ dayName: day.name, startedAt: 1000 });
+  });
+
+  it('toggles one exercise, and leaves the session as it was for a wrong index or block', () => {
+    const toggled = toggleExercise(session, 0, 1);
+    expect(toggled.blocks[0]).toMatchObject({ exercises: [{ done: false }, { done: true }] });
+    expect(toggleExercise(toggled, 0, 1).blocks[0]).toMatchObject({ exercises: [{ done: false }, { done: false }] });
+    expect(toggleExercise(session, 1, 0)).toBe(session);
+    expect(toggleExercise(session, 9, 0)).toBe(session);
+  });
+
+  it('marks a run done with its result, and drops the result when unmarked', () => {
+    const done = markBlock(session, 1, true, { distanceKm: 5.3, durationMin: 31, rpe: 5 });
+    expect(done.blocks[1]).toEqual({ kind: 'run', runType: 'easy', durationMin: 30, distanceKm: 5, done: true, result: { distanceKm: 5.3, durationMin: 31, rpe: 5 } });
+    expect(markBlock(done, 1, false).blocks[1]).toEqual({ kind: 'run', runType: 'easy', durationMin: 30, distanceKm: 5, done: false });
+    expect(markBlock(session, 1, true, {}).blocks[1]).not.toHaveProperty('result');
+  });
+
+  it('marks mobility, and leaves strength blocks alone', () => {
+    expect(markBlock(session, 2, true).blocks[2]).toEqual({ kind: 'mobility', durationMin: 10, done: true });
+    expect(markBlock(session, 0, true)).toBe(session);
+  });
+
+  it('builds the history entry with summary, source and the strength exercises', () => {
+    const finished: ActiveWorkoutSessionV2 = markBlock(toggleExercise(session, 0, 0), 1, true, { distanceKm: 5.3 });
+    const workout = completedFromSession('u1', finished, 5000);
+    expect(workout).toMatchObject({
+      id: '1000',
+      userId: 'u1',
+      dayName: day.name,
+      startedAt: 1000,
+      finishedAt: 5000,
+      date: new Date(5000).toISOString(),
+      source: 'app',
+      summary: { strengthDone: 1, strengthTotal: 2, runKm: 5.3, runMin: 30 },
+    });
+    expect(workout.exercises.map((e) => e.name)).toEqual(['Sentadilla', 'Zancadas']);
+    expect(workout.blocks).toBe(finished.blocks);
+  });
+});
+
+describe('buildManualRun', () => {
+  const now = new Date(2026, 11, 20, 18, 30);
+
+  it("ends today's run now, and starts it its minutes before", () => {
+    const workout = buildManualRun('u1', { date: '2026-12-20', runType: 'easy', distanceKm: 6, durationMin: 35, rpe: 4 }, now)!;
+    expect(workout).toMatchObject({
+      id: `manual-${now.getTime()}`,
+      userId: 'u1',
+      dayName: 'Carrera suave',
+      source: 'manual',
+      finishedAt: now.getTime(),
+      startedAt: now.getTime() - 35 * 60_000,
+      exercises: [],
+      blocks: [{ kind: 'run', runType: 'easy', done: true, result: { distanceKm: 6, durationMin: 35, rpe: 4 } }],
+      summary: { strengthDone: 0, strengthTotal: 0, runKm: 6, runMin: 35 },
+    });
+  });
+
+  it("ends another day's run at noon of that day", () => {
+    const workout = buildManualRun('u1', { date: '2026-12-18', runType: 'long', distanceKm: 14 }, now)!;
+    expect(workout.finishedAt).toBe(new Date(2026, 11, 18, 12).getTime());
+    expect(workout.startedAt).toBe(workout.finishedAt);
+    expect(workout.dayName).toBe('Carrera larga');
+  });
+
+  it('needs a valid past date and a distance or a time', () => {
+    expect(buildManualRun('u1', { date: '2026-12-18', runType: 'easy', rpe: 5 }, now)).toBeNull();
+    expect(buildManualRun('u1', { date: '2026-12-21', runType: 'easy', distanceKm: 5 }, now)).toBeNull();
+    expect(buildManualRun('u1', { date: '2026-02-31', runType: 'easy', distanceKm: 5 }, now)).toBeNull();
+    expect(buildManualRun('u1', { date: 'ayer', runType: 'easy', distanceKm: 5 }, now)).toBeNull();
+  });
+});

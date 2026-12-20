@@ -45,8 +45,8 @@ const plan = {
 const workoutPlan = {
   name: 'Híbrido',
   days: [
-    { name: 'Pierna', exercises: [{ muscleGroups: ['Cuádriceps', 'Glúteos'] }, { muscleGroups: ['Femoral'] }] },
-    { name: 'Empuje', exercises: [{ muscleGroups: ['Pecho'] }] },
+    { name: 'Pierna', exercises: [{ name: 'Sentadilla', muscleGroups: ['Cuádriceps', 'Glúteos'] }, { name: 'Curl femoral', muscleGroups: ['Femoral'] }] },
+    { name: 'Empuje', exercises: [{ name: 'Press de banca', muscleGroups: ['Pecho'] }] },
   ],
 };
 const profile = { macroGoals: m(2000, 150, 200, 60), nutritionalPlan: plan, workoutPlan };
@@ -381,6 +381,32 @@ describe('getDaySummary', () => {
     expect(error(await execute('getDaySummary', { date: '13/11/2026' }))).toBe('date debe ser YYYY-MM-DD');
     expect(loadDayLog).not.toHaveBeenCalled();
   });
+});
+
+it('getTraining: a hybrid plan, summaries and a manual run, which is not a day of the plan', async () => {
+  const at = (iso: string) => Date.parse(iso);
+  const hybrid = {
+    name: '10k + fuerza',
+    days: [
+      { name: 'Fuerza A', blocks: [{ kind: 'strength', exercises: [{ name: 'Sentadilla', sets: '4', reps: '6', description: '', muscleGroups: ['Piernas'] }] }, { kind: 'mobility', durationMin: 10 }] },
+      { name: 'Series', blocks: [{ kind: 'run', runType: 'intervals', intervals: { reps: 6, work: '400 m', rest: '90 s' }, zone: 4 }] },
+      { name: 'Descanso', blocks: [] },
+    ],
+  };
+  const { execute, loadWorkouts } = setup({ profile: { ...profile, workoutPlan: hybrid } });
+  loadWorkouts.mockResolvedValue([
+    { dayName: 'Fuerza A', startedAt: at('2026-11-13T11:00:00Z'), finishedAt: at('2026-11-13T12:00:00Z'), source: 'app', exercises: [{ done: true }], summary: { strengthDone: 1, strengthTotal: 1, mobilityMin: 10 } },
+    { dayName: 'Carrera suave', startedAt: at('2026-11-13T12:30:00Z'), finishedAt: at('2026-11-13T12:30:00Z'), source: 'manual', exercises: [], summary: { strengthDone: 0, strengthTotal: 0, runKm: 6 } },
+  ]);
+  const lines = output(await execute('getTraining', {})).split('\n');
+  expect(lines.slice(0, 4)).toEqual([
+    'PLAN DE ENTRENO: 10k + fuerza (3 días)',
+    '- Fuerza A · 1 ejercicios (Piernas) + movilidad 10 min',
+    '- Series · carrera Intervalos · 6 × 400 m (90 s) · Z4',
+    '- Descanso · descanso',
+  ]);
+  expect(lines[4]).toBe('ENTRENOS DE HOY: Fuerza A (terminó 06:00, 60 min, 1/1 ejercicios · 10 min movilidad); Carrera suave (registrada a mano, 06:30, 6 km)');
+  expect(lines).toContain('SIGUIENTE DÍA DEL PLAN (después del último que hizo): Series');
 });
 
 it("getTraining: the plan, today's and the last week's workouts, and the next day of the plan", async () => {

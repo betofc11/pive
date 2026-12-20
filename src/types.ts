@@ -4,8 +4,20 @@ import type { DayStructure } from '../functions/src/shared/meals/dayStructure';
 import type { MealSlot, PlannedSlot, SlotSource } from '../functions/src/shared/meals/slots';
 import type { UserLocation } from '../functions/src/shared/location';
 import type { CoachMemory, MemoryFact } from '../functions/src/shared/memory/memory';
+import type {
+  ActiveBlock,
+  ActiveExercise,
+  ActiveWorkoutSessionV2,
+  StoredActiveWorkoutSession,
+  StoredWorkoutDay,
+  WorkoutBlock,
+  WorkoutDayV2,
+  WorkoutExercise,
+  WorkoutSummary,
+} from '../functions/src/shared/workouts/types';
 
 export type { AdviceProposal, CoachMemory, DayStructure, Macros, MealSlot, MemoryFact, PlannedSlot, SlotSource, UserLocation };
+export type { ActiveBlock, ActiveExercise, ActiveWorkoutSessionV2, StoredActiveWorkoutSession, WorkoutBlock, WorkoutDayV2, WorkoutExercise, WorkoutSummary };
 
 export interface UserProfile {
   uid: string;
@@ -18,7 +30,8 @@ export interface UserProfile {
   bodyMetrics?: BodyMetrics;
   nutritionalPlan?: NutritionalPlan;
   workoutPlan?: WorkoutPlan;
-  activeWorkoutSession?: ActiveWorkoutSession | null;
+  /** Read it with normalizeActiveSession: sessions started before phase 4 have `exercises` instead of `blocks` */
+  activeWorkoutSession?: StoredActiveWorkoutSession | null;
   /** Only if the user customized their meal slots; otherwise they come from the plan or the default */
   dayStructure?: DayStructure;
   /** City and country only, never coordinates (since phase 2) */
@@ -140,40 +153,29 @@ export interface StrengthRecord {
 
 export interface WorkoutPlan {
   name: string;
-  days: WorkoutDay[];
+  /** Read them with normalizeWorkoutDays: days saved before phase 4 have `exercises` instead of `blocks` */
+  days: StoredWorkoutDay[];
   extractedAt: number;
 }
 
-export interface WorkoutDay {
-  name: string;
-  exercises: WorkoutExercise[];
-}
+/** Where a finished workout came from */
+export type WorkoutSource = 'app' | 'manual' | 'healthkit';
 
-export interface WorkoutExercise {
-  name: string;
-  sets: string;
-  reps: string;
-  description: string;
-  /** No longer generated (the app searches YouTube by name). Kept for plans saved before phase 0 */
-  youtubeUrl?: string;
-  muscleGroups?: string[];
-}
-
-export interface ActiveWorkoutSession {
-  dayName: string;
-  startedAt: number;
-  exercises: ActiveExercise[];
-}
-
-export interface ActiveExercise extends WorkoutExercise {
-  done: boolean;
-}
-
-/** A finished workout session, kept in users/{uid}/workoutHistory */
-export interface CompletedWorkout extends ActiveWorkoutSession {
+/**
+ * A finished workout, kept in users/{uid}/workoutHistory. Workouts saved before phase 4 only have `exercises`; since
+ * then they also have `blocks`, `summary` and `source`, and `exercises` keeps the strength exercises for older readers.
+ */
+export interface CompletedWorkout {
   id: string;
   userId: string;
+  dayName: string;
+  startedAt: number;
   finishedAt: number;
   date: string; // ISO string of finishedAt
+  exercises: ActiveExercise[];
+  source?: WorkoutSource;
+  blocks?: ActiveBlock[];
+  summary?: WorkoutSummary;
+  /** The workout's id in the app it came from (phase 5: HealthKit), to import it once */
+  externalId?: string;
 }
-

@@ -15,6 +15,7 @@ import { optionMacros, type PlanLike, planCategoriesForSlot } from "../shared/me
 import { buildMealFromFit, choosePlanFit, foodTokens } from "../shared/meals/planFit";
 import { isMealSlot, isPlannedSlot, MEAL_SLOT_LABELS, MEAL_SLOTS, type MealSlot, PLANNED_SLOTS, suggestMealSlot } from "../shared/meals/slots";
 import type { CoachMemory } from "../shared/memory/memory";
+import { describeRunTarget, formatWorkoutSummary, normalizeWorkoutDays, type WorkoutDayV2, type WorkoutSummary } from "../shared/workouts/types";
 
 /** Everything the tools can read for one chat message */
 export interface ToolContext {
@@ -414,8 +415,20 @@ const proposePlanOption: ChatTool = {
 
 const DAY_MS = 86_400_000;
 
+/** "2 ejercicios (Pecho, Brazos) + carrera Suave · 40 min · Z2 + movilidad 10 min" */
+function describePlanDay(day: WorkoutDayV2): string {
+  const parts = day.blocks.map((block) => {
+    if (block.kind === "run") return `carrera ${describeRunTarget(block)}`;
+    if (block.kind === "mobility") return `movilidad ${block.durationMin} min`;
+    const groups = [...new Set(block.exercises.flatMap((e) => e.muscleGroups ?? []))].slice(0, 4);
+    return `${block.exercises.length} ejercicios${groups.length ? ` (${groups.join(", ")})` : ""}`;
+  });
+  return parts.length ? parts.join(" + ") : "descanso";
+}
+
 const getTraining: ChatTool = {
-  description: "Su plan de entrenamiento, lo que entrenó ese día y en los últimos 7 días, y qué día del plan le toca.",
+  description:
+    "Su plan de entrenamiento (fuerza, carrera y movilidad), lo que entrenó o corrió ese día y en los últimos 7 días, y qué día del plan le toca.",
   parameters: { type: "object", properties: { date: { type: "string", description: "YYYY-MM-DD. Sin date, hoy." } } },
   async run(args, ctx) {
     const date = readableDate(args.date, ctx.localDate);
@@ -428,30 +441,33 @@ const getTraining: ChatTool = {
         dayName: typeof w.dayName === "string" ? w.dayName : "Entreno",
         startedAt: typeof w.startedAt === "number" ? w.startedAt : 0,
         finishedAt: typeof w.finishedAt === "number" ? w.finishedAt : 0,
+        manual: w.source === "manual",
         exercises: Array.isArray(w.exercises) ? (w.exercises as Array<Record<string, unknown>>) : [],
+        // Since phase 4; older workouts count their exercises
+        summary: w.summary && typeof w.summary === "object" ? (w.summary as WorkoutSummary) : null,
       }))
       .filter((w) => w.finishedAt > 0)
       .sort((a, b) => a.finishedAt - b.finishedAt);
 
     const describe = (w: (typeof workouts)[number]) => {
-      const done = w.exercises.filter((e) => e?.done).length;
-      const minutes = w.startedAt > 0 ? Math.max(1, Math.round((w.finishedAt - w.startedAt) / 60_000)) : null;
+      const done = w.summary
+        ? formatWorkoutSummary(w.summary)
+        : `${w.exercises.filter((e) => e?.done).length}/${w.exercises.length} ejercicios`;
+      const minutes = w.startedAt > 0 && w.finishedAt > w.startedAt ? Math.max(1, Math.round((w.finishedAt - w.startedAt) / 60_000)) : null;
       const at = isoToLocalClock(new Date(w.finishedAt).toISOString(), offset);
-      return `${w.dayName} (terminó ${at}${minutes ? `, ${minutes} min` : ""}, ${done}/${w.exercises.length} ejercicios)`;
+      const details = [w.manual ? `registrada a mano, ${at}` : `terminó ${at}`, minutes ? `${minutes} min` : "", done].filter(Boolean);
+      return `${w.dayName} (${details.join(", ")})`;
     };
 
     const lines: string[] = [];
     const plan = (ctx.profile?.workoutPlan ?? null) as { name?: unknown; days?: unknown } | null;
-    const days = Array.isArray(plan?.days) ? (plan.days as Array<Record<string, unknown>>) : [];
+    // Days saved before phase 4 have `exercises`: they read as one strength block
+    const days = normalizeWorkoutDays(plan?.days);
     if (days.length === 0) {
       lines.push("No tiene plan de entrenamiento guardado.");
     } else {
       lines.push(`PLAN DE ENTRENO: ${typeof plan?.name === "string" ? plan.name : "Plan"} (${days.length} días)`);
-      for (const day of days) {
-        const exercises = Array.isArray(day.exercises) ? (day.exercises as Array<Record<string, unknown>>) : [];
-        const groups = [...new Set(exercises.flatMap((e) => (Array.isArray(e.muscleGroups) ? (e.muscleGroups as string[]) : [])))].slice(0, 4);
-        lines.push(`- ${String(day.name ?? "Día")} · ${exercises.length} ejercicios${groups.length ? ` (${groups.join(", ")})` : ""}`);
-      }
+      for (const day of days) lines.push(`- ${day.name} · ${describePlanDay(day)}`);
     }
 
     const ofDay = workouts.filter((w) => w.finishedAt >= dayStart && w.finishedAt < dayStart + DAY_MS);
@@ -462,9 +478,10 @@ const getTraining: ChatTool = {
     const localDay = (ms: number) => weekdayLabel(new Date(ms + offsetMs).toISOString().slice(0, 10));
     lines.push(`ÚLTIMOS 7 DÍAS: ${lastWeek.length} entrenos${lastWeek.length ? ` (${lastWeek.map((w) => `${w.dayName} el ${localDay(w.finishedAt)}`).join(", ")})` : ""}`);
 
-    const last = workouts[workouts.length - 1];
+    // A manual activity isn't a day of the plan
+    const last = workouts.filter((w) => !w.manual).at(-1);
     const lastIndex = last ? days.findIndex((d) => d.name === last.dayName) : -1;
-    if (lastIndex >= 0) lines.push(`SIGUIENTE DÍA DEL PLAN (después del último que hizo): ${String(days[(lastIndex + 1) % days.length].name)}`);
+    if (lastIndex >= 0) lines.push(`SIGUIENTE DÍA DEL PLAN (después del último que hizo): ${days[(lastIndex + 1) % days.length].name}`);
 
     const active = ctx.profile?.activeWorkoutSession as { dayName?: unknown } | null | undefined;
     if (active && typeof active.dayName === "string") lines.push(`EN CURSO AHORA: ${active.dayName}`);

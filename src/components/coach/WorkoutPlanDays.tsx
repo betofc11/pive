@@ -2,15 +2,17 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { ChevronDown, ChevronUp, Play, CheckCircle2 } from 'lucide-react-native';
 import { Theme } from '../../theme';
-import { WorkoutDay, WorkoutPlan } from '../../types';
+import { WorkoutDayV2, WorkoutPlan } from '../../types';
 
 interface WorkoutPlanDaysProps {
-  plan: WorkoutPlan;
-  onStartWorkout: (day: WorkoutDay) => void;
+  plan: Pick<WorkoutPlan, 'name' | 'extractedAt'>;
+  /** The plan's days, with blocks (normalizeWorkoutDays) */
+  days: WorkoutDayV2[];
+  onStartWorkout: (day: WorkoutDayV2) => void;
 }
 
 /** Summary of the saved plan and its days, each one expandable to start that workout. */
-export function WorkoutPlanDays({ plan, onStartWorkout }: WorkoutPlanDaysProps) {
+export function WorkoutPlanDays({ plan, days, onStartWorkout }: WorkoutPlanDaysProps) {
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
 
   return (
@@ -32,10 +34,10 @@ export function WorkoutPlanDays({ plan, onStartWorkout }: WorkoutPlanDaysProps) 
       </View>
 
       {/* Days Accordion */}
-      {plan.days && plan.days.length > 0 && (
+      {days.length > 0 && (
         <View style={styles.daysSection}>
           <Text style={styles.sectionHeading}>Días de Entrenamiento</Text>
-          {plan.days.map((day: WorkoutDay, idx: number) => {
+          {days.map((day, idx) => {
             const isExpanded = expandedDay === day.name;
             return (
               <View key={idx} style={styles.categoryCard}>
@@ -49,7 +51,7 @@ export function WorkoutPlanDays({ plan, onStartWorkout }: WorkoutPlanDaysProps) 
 
                 {isExpanded && (
                   <View style={styles.dayExercisesList}>
-                    {day.exercises.map((exercise, optIdx) => (
+                    {day.blocks.flatMap((block) => (block.kind === 'strength' ? block.exercises : [])).map((exercise, optIdx) => (
                       <View key={optIdx} style={styles.simpleExerciseItem}>
                         <View style={styles.exerciseDot} />
                         <View style={styles.simpleExerciseMeta}>
