@@ -1,4 +1,4 @@
-import { chatShortcuts, chatView, displayText, isPendingSaved, proposalsOf, unconfirmedMeal, type ChatSessionDoc } from './chat';
+import { chatShortcuts, chatView, displayText, isPendingSaved, planOptionsForSlot, proposalsOf, unconfirmedMeal, type ChatSessionDoc } from './chat';
 import type { SlotStatus } from '../../functions/src/shared/meals/budget';
 import type { ChatResponse } from '../../functions/src/shared/api';
 
@@ -119,33 +119,47 @@ it('displayText drops the bold marks and keeps the lists readable', () => {
 describe('unconfirmedMeal', () => {
   const status = (slot: SlotStatus['slot'], state: SlotStatus['state']) => ({ slot, state }) as SlotStatus;
 
-  it('asks about the one meal whose time passed with nothing logged', () => {
-    const slots = [status('breakfast', 'logged'), status('lunch', 'missed'), status('dinner', 'next')];
-    expect(unconfirmedMeal({ slots })).toEqual({
-      slots: ['lunch'],
-      question: '¿Almorzaste?',
-      detail: 'No lo veo registrado.',
-      ateLabel: 'Sí, lo comí',
-      skipLabel: 'No lo comí',
-      ateMessage: 'Sí almorcé, pero no lo registré',
-    });
-  });
-
-  it('with several, one card that lists them in the order of the day instead of a chain of questions', () => {
+  it('asks about one meal at a time, in the order of the day, and says how many are left', () => {
     const slots = [status('breakfast', 'missed'), status('lunch', 'missed'), status('afternoon_snack', 'missed'), status('dinner', 'next')];
-    expect(unconfirmedMeal({ slots })).toEqual({
-      slots: ['breakfast', 'lunch', 'afternoon_snack'],
-      question: '¿Comiste algo de esto?',
-      detail: 'No veo registrado: desayuno, almuerzo y merienda de la tarde.',
-      ateLabel: 'Sí, te cuento',
-      skipLabel: 'No las comí',
-      ateMessage: 'No registré: desayuno, almuerzo y merienda de la tarde. Te cuento qué comí.',
-    });
-    expect(unconfirmedMeal({ slots: [status('breakfast', 'missed'), status('lunch', 'missed')] })?.detail).toBe('No veo registrado: desayuno y almuerzo.');
+    expect(unconfirmedMeal({ slots })).toEqual({ slot: 'breakfast', question: '¿Desayunaste?', ateMessage: 'Sí desayuné, pero no lo registré', remaining: 3 });
+    // Once breakfast is answered, lunch comes next
+    const answered = [status('breakfast', 'skipped'), status('lunch', 'missed'), status('afternoon_snack', 'missed'), status('dinner', 'next')];
+    expect(unconfirmedMeal({ slots: answered })).toMatchObject({ slot: 'lunch', question: '¿Almorzaste?', remaining: 2 });
   });
 
   it('nothing to ask once logged or answered with "No lo comí"', () => {
     expect(unconfirmedMeal({ slots: [status('breakfast', 'logged'), status('lunch', 'skipped'), status('dinner', 'next')] })).toBeNull();
     expect(unconfirmedMeal(null)).toBeNull();
+  });
+});
+
+describe('planOptionsForSlot', () => {
+  const plan = {
+    meals: [
+      {
+        type: 'Desayuno',
+        slot: 'breakfast' as const,
+        options: [
+          { title: 'Gallo pinto con huevo', macros: m(420, 22, 50, 14) },
+          { title: 'Sin macros' },
+          { title: 'Omelette', ingredients: [{ name: 'Huevo', quantity: 2, unit: 'unidad', macros: m(140, 12, 1, 10) }] },
+        ],
+      },
+      { type: 'Cena', slot: 'dinner' as const, options: [{ title: 'Pescado con arroz', macros: m(450, 35, 40, 12) }] },
+      { type: 'Snack nocturno', slot: 'dinner' as const, options: [{ title: 'Yogur', macros: m(150, 12, 10, 3) }] },
+    ],
+  };
+
+  it('the options with macros, with their number in the plan', () => {
+    expect(planOptionsForSlot(plan, 'breakfast')).toEqual([
+      { number: 1, title: 'Gallo pinto con huevo', macros: m(420, 22, 50, 14) },
+      { number: 3, title: 'Omelette', macros: m(140, 12, 1, 10) },
+    ]);
+  });
+
+  it('only the main category when the slot has two, and nothing without a plan for the slot', () => {
+    expect(planOptionsForSlot(plan, 'dinner').map((o) => o.title)).toEqual(['Pescado con arroz']);
+    expect(planOptionsForSlot(plan, 'lunch')).toEqual([]);
+    expect(planOptionsForSlot(undefined, 'lunch')).toEqual([]);
   });
 });

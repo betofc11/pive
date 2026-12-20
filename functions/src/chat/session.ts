@@ -191,7 +191,7 @@ const QUICK_ACTION_HINTS: Record<ChatQuickAction, string> = {
   protein: 'Tocó el atajo "Me falta proteína": dale 2 o 3 formas concretas de cubrirla hoy, con cantidades.',
   trained: 'Tocó el atajo "Entrené hoy": revisa su entreno con getTraining y ajusta lo que le recomiendas comer.',
   ate_missed:
-    "Tocó el botón de que sí comió en una o varias comidas SIN CONFIRMAR (su mensaje dice cuáles): pregúntale qué opción de su plan comió en cada una (o qué comió) y déjaselas listas para registrar en su tiempo, con proposePlanOption o con estimateMeal y proposeMealLog. Si alguna no la comió, dile que, cuando registre las que sí, la tarjeta de arriba le preguntará por las que falten.",
+    "Tocó \"Otra cosa\" (o \"Sí, lo comí\" sin opciones del plan) en una comida SIN CONFIRMAR: pregúntale qué comió y déjaselo listo para registrar en ese tiempo, con proposePlanOption si fue una opción de su plan o con estimateMeal y proposeMealLog si no.",
 };
 
 /**

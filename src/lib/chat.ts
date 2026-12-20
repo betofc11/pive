@@ -4,6 +4,7 @@ import type { ChatMessage, ChatQuickAction, ChatResponse, CoachSession, MealProp
 import type { SlotStatus } from '../../functions/src/shared/meals/budget';
 import type { Macros } from '../../functions/src/shared/macros';
 import type { PlannedSlot } from '../../functions/src/shared/meals/slots';
+import { optionMacros, planCategoriesForSlot, type PlanLike } from '../../functions/src/shared/meals/plan';
 
 export interface ChatShortcut {
   id: ChatQuickAction;
@@ -140,55 +141,47 @@ const ATE_MESSAGE: Record<PlannedSlot, string> = {
   dinner: 'Sí cené, pero no lo registré',
 };
 
-const SLOT_NAME: Record<PlannedSlot, string> = {
-  breakfast: 'desayuno',
-  morning_snack: 'merienda de la mañana',
-  lunch: 'almuerzo',
-  afternoon_snack: 'merienda de la tarde',
-  dinner: 'cena',
-};
-
-/** "desayuno, almuerzo y cena" */
-const listSlots = (slots: readonly PlannedSlot[]) => {
-  const names = slots.map((slot) => SLOT_NAME[slot]);
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0];
-};
-
 export interface UnconfirmedMeal {
-  /** In the order of the day */
-  slots: PlannedSlot[];
+  slot: PlannedSlot;
   /** "¿Desayunaste?" */
   question: string;
-  /** "No lo veo registrado." */
-  detail: string;
-  ateLabel: string;
-  skipLabel: string;
-  /** What the "ate" button sends to the chat */
+  /** What "Otra cosa" sends to the chat */
   ateMessage: string;
+  /** Slots still to confirm, this one included */
+  remaining: number;
 }
 
 /**
- * The slots whose time passed with nothing logged and no answer yet (`missed`): Pive asks instead of assuming they
- * weren't eaten. Null if there's none.
+ * The next slot to confirm: its time passed with nothing logged and no answer yet (`missed`). Pive asks instead of
+ * assuming it wasn't eaten. Null if there's none.
  *
- * One missed slot gets its own question. Two or more (say, nothing logged by night) get one card that lists them in
- * the order of the day, instead of a chain of questions. Answering one at a time went newest first: on the same day
- * the latest meal is the freshest to recall and the one that moves the next meal, so it mattered most.
+ * The app asks one at a time, like a queue: once answered, the next comes in. In the order of the day, so a day with
+ * nothing logged reads as it went (desayuno, then almuerzo…).
  */
 export function unconfirmedMeal(statuses: { slots: SlotStatus[] } | null | undefined): UnconfirmedMeal | null {
-  const slots = (statuses?.slots ?? []).filter((s) => s.state === 'missed').map((s) => s.slot);
-  if (slots.length === 0) return null;
-  if (slots.length === 1) {
-    const [slot] = slots;
-    return { slots, question: ATE_QUESTION[slot], detail: 'No lo veo registrado.', ateLabel: 'Sí, lo comí', skipLabel: 'No lo comí', ateMessage: ATE_MESSAGE[slot] };
-  }
-  const list = listSlots(slots);
-  return {
-    slots,
-    question: '¿Comiste algo de esto?',
-    detail: `No veo registrado: ${list}.`,
-    ateLabel: 'Sí, te cuento',
-    skipLabel: 'No las comí',
-    ateMessage: `No registré: ${list}. Te cuento qué comí.`,
-  };
+  const missed = (statuses?.slots ?? []).filter((s) => s.state === 'missed');
+  const first = missed[0];
+  return first
+    ? { slot: first.slot, question: ATE_QUESTION[first.slot], ateMessage: ATE_MESSAGE[first.slot], remaining: missed.length }
+    : null;
+}
+
+export interface LoggableOption {
+  /** Its number in the plan ("Opción 2") */
+  number: number;
+  title: string;
+  macros: Macros;
+}
+
+/**
+ * The plan options of a slot that can be logged with one tap ("Sí, lo comí" → "Opción 2"): those of its main
+ * category with macros, with their number in the plan. Empty without a plan for the slot.
+ */
+export function planOptionsForSlot(plan: PlanLike | null | undefined, slot: PlannedSlot): LoggableOption[] {
+  const main = planCategoriesForSlot(plan, slot)[0];
+  if (!main) return [];
+  return (main.category.options ?? []).flatMap((option, i) => {
+    const macros = optionMacros(option);
+    return macros ? [{ number: i + 1, title: option.title, macros }] : [];
+  });
 }

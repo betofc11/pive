@@ -7,7 +7,7 @@ import { signInAnonymously, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, terminate } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { Meal } from '../types';
-import { addMealToDailyLog, markSlotsSkipped, removeMealFromDailyLog, updateMealInDailyLog } from './dailyLogService';
+import { addMealToDailyLog, logPlanOption, markSlotsSkipped, removeMealFromDailyLog, updateMealInDailyLog } from './dailyLogService';
 
 // jest.mock factories can't use imports
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -238,5 +238,20 @@ describe('markSlotsSkipped', () => {
     expect(log.skippedSlots).toEqual(['breakfast', 'lunch', 'afternoon_snack']);
     expect(log.meals).toEqual([meal('a', 350)]);
     expect(log.aiAdviceUpdatedAt).toBe(0);
+  });
+});
+
+describe('logPlanOption', () => {
+  beforeAll(() => {
+    uid = auth.currentUser!.uid;
+  });
+
+  it('logs the option as it is, in its slot, and adds it to the day', async () => {
+    const date = nextDate();
+    await logPlanOption(uid, date, 'breakfast', { title: 'Gallo pinto con huevo', macros: { calories: 420, protein: 22, carbs: 50, fats: 14 } });
+    const log = await readLog(date);
+    expect(log.meals).toHaveLength(1);
+    expect(log.meals[0]).toMatchObject({ name: 'Gallo pinto con huevo', slot: 'breakfast', slotSource: 'plan', macros: { calories: 420, protein: 22 } });
+    expect(log.macros).toMatchObject({ calories: 420, protein: 22, carbs: 50, fats: 14 });
   });
 });

@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, ScrollView, Pressable, TouchableOpacity, Animat
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../src/hooks/useAuth';
 import { getPiveAdvice } from '../../src/services/geminiService';
-import { addMealToDailyLog, markSlotsSkipped, removeMealFromDailyLog, updateMealInDailyLog } from '../../src/services/dailyLogService';
+import { addMealToDailyLog, logPlanOption, markSlotsSkipped, removeMealFromDailyLog, updateMealInDailyLog } from '../../src/services/dailyLogService';
 import { saveMealToHealthKit } from '../../src/services/healthKitService';
 import { Utensils, Wheat, Droplets, Leaf, Check, Timer, Sparkles, ArrowRight, Plus, RefreshCw, MessageCircle } from 'lucide-react-native';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
@@ -21,7 +21,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { useHeaderScroll } from './_layout';
 import { useLatestChatSession } from '../../src/hooks/useChatSession';
 import { useTrainedToday } from '../../src/hooks/useTrainedToday';
-import { chatShortcuts, type ChatShortcut, unconfirmedMeal } from '../../src/lib/chat';
+import { chatShortcuts, type ChatShortcut, type LoggableOption, planOptionsForSlot, unconfirmedMeal } from '../../src/lib/chat';
 import { MissedMealPrompt } from '../../src/components/chat/MissedMealPrompt';
 import { isSessionActive } from '../../functions/src/shared/chat';
 
@@ -343,10 +343,17 @@ export default function Dashboard() {
   const sendShortcut = (shortcut: ChatShortcut) => openChat({ q: shortcut.message, qa: shortcut.id });
   // A meal whose time passed with nothing logged: ask instead of assuming it wasn't eaten
   const missedMeal = isToday ? unconfirmedMeal(dayStatuses) : null;
+  const missedMealOptions = missedMeal ? planOptionsForSlot(profile?.nutritionalPlan, missedMeal.slot) : [];
   const skipMissedMeal = async () => {
     if (!user || !missedMeal) return;
-    await markSlotsSkipped(user.uid, selectedDate, missedMeal.slots);
+    await markSlotsSkipped(user.uid, selectedDate, [missedMeal.slot]);
     Haptics.selectionAsync().catch(() => {});
+  };
+  const logMissedMeal = async (option: LoggableOption) => {
+    if (!user || !missedMeal) return;
+    await logPlanOption(user.uid, selectedDate, missedMeal.slot, option);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    saveMealToHealthKit(option.title, option.macros).catch((err) => console.warn('[HealthKit] Error syncing the plan meal:', err));
   };
 
   const handleChangeSlot = async (meal: Meal, slot: MealSlot) => {
@@ -523,7 +530,9 @@ export default function Dashboard() {
         {missedMeal && (
           <MissedMealPrompt
             meal={missedMeal}
-            onAte={() => openChat({ q: missedMeal.ateMessage, qa: 'ate_missed' })}
+            options={missedMealOptions}
+            onLogOption={logMissedMeal}
+            onOther={() => openChat({ q: missedMeal.ateMessage, qa: 'ate_missed' })}
             onSkipped={skipMissedMeal}
             style={styles.missedMeal}
           />
