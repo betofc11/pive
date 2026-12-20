@@ -9,7 +9,7 @@ import { weekdayLabel } from "../../shared/dates";
 import type { IngredientWithMacros } from "../../shared/ingredients";
 import { isMacros } from "../../shared/macros";
 import type { PlanOptionLike } from "../../shared/meals/plan";
-import { buildMealFromFit, type PlanOptionFit } from "../../shared/meals/planFit";
+import { buildMealFromFit, choosePlanFit, type PlanOptionFit } from "../../shared/meals/planFit";
 import type { PlannedSlot } from "../../shared/meals/slots";
 import type { CoachMemory } from "../../shared/memory/memory";
 
@@ -26,7 +26,7 @@ Escribe un consejo sumamente corto, de máximo 2 frases, sobre la PRÓXIMA comid
 
 # Respuesta
 - text: el consejo.
-- optionIndex: el número de la opción del plan que recomiendas (Opción 1 → 1), o null si no recomiendas ninguna.
+- optionIndex: el número de la opción del plan que recomiendas, tal como aparece en el contexto (Opción 3 → 3), o null si no recomiendas ninguna.
 - complementIndex: el número del complemento de esa opción que recomiendas, o null.
 - reductionIndex: el número de la reducción de esa opción que recomiendas, o null.`;
 
@@ -84,13 +84,9 @@ export interface AdviceChoice {
   reductionIndex: number | null;
 }
 
-/** A 1-based number from the model as a 0-based index into a list of `length`, or null if it's out of range. */
-const toIndex = (value: unknown, length: number): number | null =>
-  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= length ? value - 1 : null;
-
 /**
- * The model's answer, validated: indexes out of range become null, and only the kind of adjustment the option
- * needs is kept (a complement if it falls short, a reduction if it goes over).
+ * The model's answer, validated (choosePlanFit): the option by its number in the plan, and only the adjustment the
+ * option needs. Numbers that aren't in the context become null.
  */
 export function parseAdviceChoice(raw: string | undefined, fits: PlanOptionFit[] | null): AdviceChoice {
   let data: Record<string, unknown> = {};
@@ -103,11 +99,8 @@ export function parseAdviceChoice(raw: string | undefined, fits: PlanOptionFit[]
   }
 
   const text = typeof data.text === "string" ? data.text.trim() : "";
-  const optionIndex = fits ? toIndex(data.optionIndex, fits.length) : null;
-  const fit = optionIndex === null || !fits ? null : fits[optionIndex];
-  const complementIndex = fit && fit.verdict === "add" ? toIndex(data.complementIndex, fit.complements.length) : null;
-  const reductionIndex = fit && fit.verdict === "reduce" ? toIndex(data.reductionIndex, fit.reductions.length) : null;
-  return { text, fit, complementIndex, reductionIndex };
+  const choice = choosePlanFit(fits, { option: data.optionIndex, complement: data.complementIndex, reduction: data.reductionIndex });
+  return { text, fit: choice?.fit ?? null, complementIndex: choice?.complementIndex ?? null, reductionIndex: choice?.reductionIndex ?? null };
 }
 
 const cleanIngredient = (i: IngredientWithMacros): IngredientWithMacros => ({

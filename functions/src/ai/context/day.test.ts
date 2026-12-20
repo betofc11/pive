@@ -51,7 +51,7 @@ it('shows the day by slot, what is left, and the plan for the next slot with num
       '  · 10:00 Galletas · 150 kcal · P 2 · C 20 · G 7',
       'RESTANTE DEL DÍA: 1470 kcal · P 126 · C 130 · G 43',
       '',
-      'TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste):',
+      'TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste; cada opción lleva su número en el plan):',
       'Opción 1: Arroz con carne molida — Arroz blanco cocido 100 g + Carne molida 120 g → 500 kcal · P 35 · C 28 · G 24',
       '  Le falta: brecha (presupuesto − opción): +100 kcal · P +10 · C +32 · G +1',
       '  Complementos (elige uno):',
@@ -66,10 +66,12 @@ it('says when an option fits as it is or goes over, with its reductions', () => 
   const big = { ...riceAndBeef, ingredients: [{ ...riceAndBeef.ingredients[0], quantity: 300, macros: m(390, 9, 84, 1) }, riceAndBeef.ingredients[1]] };
   const [over] = fitPlanOptions({ options: [big], budget: lunchBudget, planFoods: [], complements: COMPLEMENTS });
   const [asIs] = fitPlanOptions({ options: [riceAndBeef], budget: m(520, 37, 30, 24), planFoods: [], complements: COMPLEMENTS });
-  const text = formatDayContext({ weekday: 'martes', now: '11:50', statuses, dayMeals, nextSlotFits: [over, asIs] });
+  // The plan's second option fits as it is, so it comes first and keeps its number
+  const text = formatDayContext({ weekday: 'martes', now: '11:50', statuses, dayMeals, nextSlotFits: [{ ...asIs, optionIndex: 1 }, over] });
   expect(text).toContain('Opción 1: Arroz con carne molida → 760 kcal · P 41 · C 84 · G 25\n  Se pasa: brecha (presupuesto − opción): -74 kcal');
   expect(text).toContain('  Reducciones (elige una):\n  1) Arroz blanco cocido de 300 g a 240 g → -78 kcal · P -2 · C -17 · G 0');
   expect(text).toContain('Opción 2: Arroz con carne molida → 500 kcal · P 35 · C 28 · G 24\n  Encaja tal cual (brecha (presupuesto − opción): +20 kcal · P +2 · C +2 · G 0).');
+  expect(text.indexOf('Opción 2:')).toBeLessThan(text.indexOf('Opción 1:'));
 });
 
 it('without a plan for the next slot, or without slots left, says so', () => {

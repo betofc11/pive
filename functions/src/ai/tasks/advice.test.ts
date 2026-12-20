@@ -58,7 +58,7 @@ describe('prepareDayAdvice', () => {
     // The old meal without a slot, at its local time, inferred as breakfast
     expect(prep.contents).toContain('- Desayuno ✓ 380 kcal');
     expect(prep.contents).toContain('  · 07:30 Avena con banano');
-    expect(prep.contents).toContain('TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste):');
+    expect(prep.contents).toContain('TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste; cada opción lleva su número en el plan):');
     expect(prep.contents).toContain('Pollo con papa — Pechuga de pollo 120 g + Papa cocida 150 g →');
     // Nothing the model doesn't need: no photo, no body metrics
     expect(prep.contents).not.toMatch(/base64|peso|80 kg/i);
@@ -149,12 +149,20 @@ describe('prepareDayAdvice', () => {
 describe('parseAdviceChoice', () => {
   const prep = prepare();
   const fits = prep.fits!;
-  const addIndex = fits.findIndex((f) => f.verdict === 'add') + 1;
+  // Options go by their number in the plan, not by their place in the best-fit order
+  const addFit = fits.find((f) => f.verdict === 'add')!;
+  const addIndex = addFit.optionIndex + 1;
   const json = (value: object) => JSON.stringify(value);
 
-  it('takes the 1-based numbers of the context as indexes', () => {
+  it('takes the option by its number in the plan, and the complement by its number under it', () => {
     const choice = parseAdviceChoice(json({ text: ' Haz tu opción. ', optionIndex: addIndex, complementIndex: 1, reductionIndex: null }), fits);
-    expect(choice).toEqual({ text: 'Haz tu opción.', fit: fits[addIndex - 1], complementIndex: 0, reductionIndex: null });
+    expect(choice).toEqual({ text: 'Haz tu opción.', fit: addFit, complementIndex: 0, reductionIndex: null });
+  });
+
+  it('finds an option that is not first in the best-fit order by its plan number', () => {
+    const reordered = [...fits].reverse();
+    const last = reordered[reordered.length - 1];
+    expect(parseAdviceChoice(json({ text: 'x', optionIndex: last.optionIndex + 1 }), reordered).fit).toBe(last);
   });
 
   it('turns numbers out of range, or not whole, into null', () => {
@@ -183,8 +191,8 @@ describe('buildAdviceProposal', () => {
   const fits = prep.fits!;
 
   it('builds the exact meal of the chosen option and complement, for the next slot', () => {
-    const optionNumber = fits.findIndex((f) => f.title === 'Arroz con carne molida') + 1;
-    const fit = fits[optionNumber - 1];
+    const fit = fits.find((f) => f.title === 'Arroz con carne molida')!;
+    const optionNumber = fit.optionIndex + 1;
     expect(fit.verdict).toBe('add');
     const choice = parseAdviceChoice(JSON.stringify({ text: 'x', optionIndex: optionNumber, complementIndex: 1, reductionIndex: null }), fits);
     const proposal = buildAdviceProposal(prep, choice)!;

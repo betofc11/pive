@@ -98,7 +98,8 @@ export interface SlotPlanFits {
  * options still come back. The memory's avoided foods never show up as complements.
  */
 export function planFitsForSlot(state: DayState, slot: PlannedSlot, memory: CoachMemory | null | undefined): SlotPlanFits {
-  const [main] = planCategoriesForSlot(state.plan, slot);
+  const categories = planCategoriesForSlot(state.plan, slot);
+  const [main] = categories;
   if (!main) return { fits: null, options: [], budget: null };
   const options = main.category.options ?? [];
   const slotBudget = state.statuses.slots.find((s) => s.slot === slot)?.budget ?? null;
@@ -109,7 +110,9 @@ export function planFitsForSlot(state: DayState, slot: PlannedSlot, memory: Coac
     options,
     budget,
     planFoods: planFoods(state.plan),
+    slotFoodNames: planFoods({ meals: categories.map((c) => c.category) }).map((f) => f.name),
     complements: COMPLEMENTS,
+    slot,
     excludeFoods: memory?.enabled ? avoidedFoods(memory) : [],
   });
   return { fits, options, budget };

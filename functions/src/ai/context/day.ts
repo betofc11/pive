@@ -45,8 +45,9 @@ function formatSlot(status: SlotStatus, meals: Array<{ time: string; name: strin
   return lines;
 }
 
-function formatFit(fit: PlanOptionFit, position: number, ingredients?: string): string[] {
-  const lines = [`Opción ${position}: ${fit.title}${ingredients ? ` — ${ingredients}` : ""} → ${formatMacrosShort(fit.macros)}`];
+/** "Opción 3" is the plan's third option, as the user sees it in their plan */
+function formatFit(fit: PlanOptionFit, ingredients?: string): string[] {
+  const lines = [`Opción ${fit.optionIndex + 1}: ${fit.title}${ingredients ? ` — ${ingredients}` : ""} → ${formatMacrosShort(fit.macros)}`];
   const gap = `brecha (presupuesto − opción): ${formatSigned(fit.gap)}`;
   if (fit.verdict === "as_is") {
     lines.push(`  Encaja tal cual (${gap}).`);
@@ -84,21 +85,22 @@ function formatFit(fit: PlanOptionFit, position: number, ingredients?: string): 
 
 /**
  * The plan for one slot as the model sees it (diseno §3.8): its options from best to worst fit, each with its
- * complements or reductions, numbered from 1. `fits` null: no plan for the slot; empty: options without macros.
+ * number in the plan (what the user sees in their plan) and its complements or reductions, numbered from 1.
+ * `fits` null: no plan for the slot; empty: options without macros.
  */
 export function formatSlotPlan(slot: PlannedSlot, fits: PlanOptionFit[] | null, ingredientsByOption?: Record<number, string>): string[] {
   if (fits === null) return [`SIN PLAN PARA ${WITH_ARTICLE[slot]}: recomienda algo general que respete su presupuesto.`];
   if (fits.length === 0) {
     return [`TU PLAN PARA ${WITH_ARTICLE[slot]}: sus opciones no tienen macros para calcular; recomienda algo general que respete su presupuesto.`];
   }
-  const lines = [`TU PLAN PARA ${WITH_ARTICLE[slot]} (de mejor a peor ajuste):`];
-  fits.forEach((fit, i) => lines.push(...formatFit(fit, i + 1, ingredientsByOption?.[fit.optionIndex])));
+  const lines = [`TU PLAN PARA ${WITH_ARTICLE[slot]} (de mejor a peor ajuste; cada opción lleva su número en el plan):`];
+  for (const fit of fits) lines.push(...formatFit(fit, ingredientsByOption?.[fit.optionIndex]));
   return lines;
 }
 
 /**
- * The day for the advice and the chat. The plan's options are numbered from 1 in the order given (best fit
- * first), and so are their complements and reductions: the model answers with those numbers.
+ * The day for the advice and the chat. The plan's options come best fit first, each with its number in the plan;
+ * their complements and reductions are numbered from 1. The model answers with those numbers (choosePlanFit).
  * `ingredientsByOption` (optional) describes each option's ingredients, by optionIndex.
  * With `nextSlotFits` undefined (the chat's day summary), the plan isn't included at all.
  */
