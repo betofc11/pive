@@ -18,8 +18,6 @@ export interface Complement {
   piece?: { label: string; grams: number };
   /** Measured in ml (1 ml ≈ 1 g). Default 'g' */
   unit?: 'g' | 'ml';
-  /** A lunch or dinner food (chicken, tuna, pasta…): never suggested for breakfast */
-  notAtBreakfast?: true;
 }
 
 /**
@@ -32,16 +30,16 @@ const m = (calories: number, protein: number, carbs: number, fats: number): Macr
 
 export const COMPLEMENTS: Complement[] = [
   // Protein
-  { id: 'chicken_breast', name: 'Pechuga de pollo cocida', aliases: ['pechuga de pollo', 'pollo'], group: 'protein', per100g: m(165, 31, 0, 3.6), minGrams: 30, maxGrams: 150, step: 10, notAtBreakfast: true },
-  { id: 'tuna_water', name: 'Atún en agua', aliases: ['atun en agua', 'atun'], group: 'protein', per100g: m(116, 25.5, 0, 0.8), minGrams: 30, maxGrams: 120, step: 10, notAtBreakfast: true },
+  { id: 'chicken_breast', name: 'Pechuga de pollo cocida', aliases: ['pechuga de pollo', 'pollo'], group: 'protein', per100g: m(165, 31, 0, 3.6), minGrams: 30, maxGrams: 150, step: 10 },
+  { id: 'tuna_water', name: 'Atún en agua', aliases: ['atun en agua', 'atun'], group: 'protein', per100g: m(116, 25.5, 0, 0.8), minGrams: 30, maxGrams: 120, step: 10 },
   { id: 'egg_white', name: 'Claras de huevo', aliases: ['claras de huevo', 'clara de huevo', 'claras', 'clara'], group: 'protein', per100g: m(52, 10.9, 0.7, 0.2), minGrams: 33, maxGrams: 198, step: 33, piece: { label: 'clara', grams: 33 } },
   { id: 'egg', name: 'Huevo', aliases: ['huevo entero', 'huevo'], group: 'protein', per100g: m(143, 12.6, 0.7, 9.5), minGrams: 50, maxGrams: 150, step: 50, piece: { label: 'huevo', grams: 50 } },
   { id: 'fresh_cheese', name: 'Queso tierno', aliases: ['queso tierno', 'queso fresco', 'queso blanco', 'queso turrialba', 'queso campesino'], group: 'protein', per100g: m(299, 18.1, 3, 23.8), minGrams: 20, maxGrams: 60, step: 10 },
   { id: 'cottage_cheese', name: 'Queso cottage', aliases: ['queso cottage', 'cottage'], group: 'protein', per100g: m(81, 10.5, 4.8, 2.3), minGrams: 50, maxGrams: 200, step: 25 },
   { id: 'greek_yogurt', name: 'Yogur griego natural', aliases: ['yogur griego', 'yogurt griego'], group: 'protein', per100g: m(59, 10.2, 3.6, 0.4), minGrams: 100, maxGrams: 250, step: 25 },
-  { id: 'lean_ground_beef', name: 'Carne molida magra cocida', aliases: ['carne molida magra', 'carne molida'], group: 'protein', per100g: m(217, 26.1, 0, 11.7), minGrams: 30, maxGrams: 150, step: 10, notAtBreakfast: true },
+  { id: 'lean_ground_beef', name: 'Carne molida magra cocida', aliases: ['carne molida magra', 'carne molida'], group: 'protein', per100g: m(217, 26.1, 0, 11.7), minGrams: 30, maxGrams: 150, step: 10 },
   { id: 'black_beans', name: 'Frijoles cocidos', aliases: ['frijoles', 'frijol', 'frijoles negros', 'porotos'], group: 'protein', per100g: m(132, 8.9, 23.7, 0.5), minGrams: 50, maxGrams: 200, step: 25 },
-  { id: 'lentils', name: 'Lentejas cocidas', aliases: ['lentejas', 'lenteja'], group: 'protein', per100g: m(116, 9, 20.1, 0.4), minGrams: 50, maxGrams: 200, step: 25, notAtBreakfast: true },
+  { id: 'lentils', name: 'Lentejas cocidas', aliases: ['lentejas', 'lenteja'], group: 'protein', per100g: m(116, 9, 20.1, 0.4), minGrams: 50, maxGrams: 200, step: 25 },
   { id: 'tofu', name: 'Tofu firme', aliases: ['tofu'], group: 'protein', per100g: m(144, 17.3, 2.8, 8.7), minGrams: 50, maxGrams: 200, step: 25 },
   { id: 'turkey_ham', name: 'Jamón de pavo', aliases: ['jamon de pavo', 'pechuga de pavo'], group: 'protein', per100g: m(110, 17, 3, 3), minGrams: 20, maxGrams: 90, step: 10 },
 
@@ -53,7 +51,7 @@ export const COMPLEMENTS: Complement[] = [
   { id: 'potato', name: 'Papa cocida', aliases: ['papa', 'papas', 'patata'], group: 'carb', per100g: m(87, 1.9, 20.1, 0.1), minGrams: 50, maxGrams: 250, step: 25 },
   { id: 'sweet_potato', name: 'Camote cocido', aliases: ['camote', 'batata', 'boniato'], group: 'carb', per100g: m(76, 1.4, 17.7, 0.1), minGrams: 50, maxGrams: 250, step: 25 },
   { id: 'ripe_plantain', name: 'Plátano maduro cocido', aliases: ['platano maduro', 'maduro'], group: 'carb', per100g: m(116, 0.8, 31.2, 0.2), minGrams: 50, maxGrams: 200, step: 25 },
-  { id: 'pasta', name: 'Pasta cocida', aliases: ['pasta', 'espagueti', 'fideos'], group: 'carb', per100g: m(158, 5.8, 30.9, 0.9), minGrams: 50, maxGrams: 200, step: 25, notAtBreakfast: true },
+  { id: 'pasta', name: 'Pasta cocida', aliases: ['pasta', 'espagueti', 'fideos'], group: 'carb', per100g: m(158, 5.8, 30.9, 0.9), minGrams: 50, maxGrams: 200, step: 25 },
 
   // Fat
   { id: 'avocado', name: 'Aguacate', aliases: ['aguacate', 'palta'], group: 'fat', per100g: m(160, 2, 8.5, 14.7), minGrams: 20, maxGrams: 100, step: 10 },
@@ -72,7 +70,7 @@ export const COMPLEMENTS: Complement[] = [
   { id: 'papaya', name: 'Papaya', aliases: ['papaya', 'lechosa'], group: 'fruit', per100g: m(43, 0.5, 10.8, 0.3), minGrams: 100, maxGrams: 300, step: 50 },
 
   // Vegetable
-  { id: 'green_salad', name: 'Ensalada verde', aliases: ['ensalada verde', 'ensalada', 'lechuga'], group: 'vegetable', per100g: m(15, 1.4, 2.9, 0.2), minGrams: 50, maxGrams: 200, step: 50, notAtBreakfast: true },
-  { id: 'broccoli', name: 'Brócoli cocido', aliases: ['brocoli'], group: 'vegetable', per100g: m(35, 2.4, 7.2, 0.4), minGrams: 50, maxGrams: 200, step: 50, notAtBreakfast: true },
+  { id: 'green_salad', name: 'Ensalada verde', aliases: ['ensalada verde', 'ensalada', 'lechuga'], group: 'vegetable', per100g: m(15, 1.4, 2.9, 0.2), minGrams: 50, maxGrams: 200, step: 50 },
+  { id: 'broccoli', name: 'Brócoli cocido', aliases: ['brocoli'], group: 'vegetable', per100g: m(35, 2.4, 7.2, 0.4), minGrams: 50, maxGrams: 200, step: 50 },
   { id: 'carrot', name: 'Zanahoria', aliases: ['zanahoria'], group: 'vegetable', per100g: m(41, 0.9, 9.6, 0.2), minGrams: 50, maxGrams: 150, step: 50 },
 ];

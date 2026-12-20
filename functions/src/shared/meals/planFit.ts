@@ -6,7 +6,7 @@ import { type IngredientWithMacros, mealMacrosFromIngredients, rescaleIngredient
 import { isMacros, type Macros, roundMacros, scaleMacros, subtractMacros, sumMacros } from '../macros';
 import type { Complement } from './complements';
 import { optionMacros, type PlanOptionLike } from './plan';
-import type { MealSlot, PlannedSlot } from './slots';
+import type { MealSlot } from './slots';
 
 export const FIT = {
   /** An option within ±10% of the slot's kcal… */
@@ -118,22 +118,16 @@ const GRAM_UNITS = new Set(['g', 'gr', 'grs', 'gramo', 'gramos', 'ml', 'mililitr
 
 const termsOf = (c: Complement) => [c.name, ...c.aliases];
 
-/**
- * Plan foods (in grams or ml) first, then the curated table; without the foods to avoid. At breakfast, the table's
- * lunch and dinner foods are left out (chicken, tuna…), and so are the rest of the plan's foods unless the table
- * says they suit breakfast: a plan food that isn't in the table could be anything.
- */
+/** Plan foods (in grams or ml) first, then the curated table; without the foods to avoid. */
 function buildCandidates(input: {
   planFoods: IngredientWithMacros[];
   slotFoodNames: string[];
   complements: Complement[];
   excludeFoods: string[];
-  slot?: PlannedSlot;
 }): Candidate[] {
   const { planFoods, complements, excludeFoods } = input;
   const avoided = (names: string[]) => excludeFoods.some((food) => foodNamesMatch(names, food));
   const slotFoods = new Set(input.slotFoodNames.map((name) => name.trim().toLowerCase()));
-  const breakfast = input.slot === 'breakfast';
   const candidates: Candidate[] = [];
 
   for (const food of planFoods) {
@@ -143,7 +137,6 @@ function buildCandidates(input: {
     const curated = complements.find((c) => foodNamesMatch(termsOf(c), food.name));
     if (curated && candidates.some((c) => c.complementId === curated.id)) continue;
     const ofSlot = slotFoods.has(food.name.trim().toLowerCase());
-    if (breakfast && !ofSlot && (!curated || curated.notAtBreakfast)) continue;
     candidates.push({
       complementId: curated?.id ?? null,
       name: food.name,
@@ -159,7 +152,6 @@ function buildCandidates(input: {
 
   for (const c of complements) {
     if (candidates.some((p) => p.complementId === c.id) || avoided(termsOf(c))) continue;
-    if (breakfast && c.notAtBreakfast) continue;
     candidates.push({
       complementId: c.id,
       name: c.name,
@@ -281,8 +273,6 @@ export function fitPlanOptions(input: {
   complements: Complement[];
   /** Foods the user avoids or is allergic to (phase 2 fills it from the memory) */
   excludeFoods?: string[];
-  /** The slot the options are for: breakfast leaves out lunch and dinner foods */
-  slot?: PlannedSlot;
 }): PlanOptionFit[] {
   const budget = roundMacros(input.budget);
   const candidates = buildCandidates({
@@ -290,7 +280,6 @@ export function fitPlanOptions(input: {
     slotFoodNames: input.slotFoodNames ?? [],
     complements: input.complements,
     excludeFoods: input.excludeFoods ?? [],
-    slot: input.slot,
   });
   const kcalTolerance = FIT.asIsKcalTolerance * Math.max(0, budget.calories);
 

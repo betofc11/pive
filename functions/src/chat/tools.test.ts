@@ -293,14 +293,6 @@ describe('getPlanOptions', () => {
     expect(text).not.toMatch(/queso|yogur|leche/i);
   });
 
-  it('at breakfast, never a lunch food: not the table’s, not the lunch plan’s chicken', async () => {
-    const early = { localTime: '07:00', nowMs: Date.UTC(2026, 10, 13, 13, 0) };
-    const { execute } = setup({ ...early, today: buildDayState({ profile, log: null, localDate, ...early }) });
-    const text = output(await execute('getPlanOptions', { slot: 'breakfast' }));
-    expect(text).toContain('Complementos (elige uno):');
-    expect(text).not.toMatch(/pollo|carne|atún|lentejas/i);
-  });
-
   it('a slot already logged lists the options as they are; without goals there are no budgets', async () => {
     const { execute } = setup();
     const text = output(await execute('getPlanOptions', { slot: 'breakfast' }));

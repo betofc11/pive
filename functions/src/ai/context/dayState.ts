@@ -112,7 +112,6 @@ export function planFitsForSlot(state: DayState, slot: PlannedSlot, memory: Coac
     planFoods: planFoods(state.plan),
     slotFoodNames: planFoods({ meals: categories.map((c) => c.category) }).map((f) => f.name),
     complements: COMPLEMENTS,
-    slot,
     excludeFoods: memory?.enabled ? avoidedFoods(memory) : [],
   });
   return { fits, options, budget };

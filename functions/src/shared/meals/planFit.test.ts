@@ -69,44 +69,6 @@ describe('fitPlanOptions', () => {
     ]);
   });
 
-  describe('at breakfast', () => {
-    // A breakfast omelette short on protein, in a plan whose lunch has chicken
-    const omelette: PlanOptionLike = {
-      title: 'Omelette con jamón de pavo y pan integral',
-      ingredients: [
-        { name: 'Huevo entero', quantity: 3, unit: 'unidad', macros: m(215, 19, 1, 14) },
-        { name: 'Pan integral', quantity: 1, unit: 'rebanada', macros: m(76, 4, 13, 1) },
-      ],
-    };
-    const breakfastBudget = m(450, 35, 30, 18);
-    const breakfastFit = (slotFoodNames: string[], foods = planFoods) =>
-      fitPlanOptions({ options: [omelette], budget: breakfastBudget, planFoods: foods, slotFoodNames, complements: COMPLEMENTS, slot: 'breakfast' })[0];
-
-    it('never suggests lunch and dinner foods: not the table’s, not another meal’s of the plan', () => {
-      const result = breakfastFit(['Queso tierno']);
-      expect(result.verdict).toBe('add');
-      expect(result.complements.length).toBeGreaterThan(0);
-      expect(result.complements[0]).toMatchObject({ name: 'Queso tierno', fromPlan: true });
-      for (const c of result.complements) expect(c.name).not.toMatch(/pollo|atun|atún|carne|lenteja|pasta|ensalada|brocoli|brócoli/i);
-    });
-
-    it('a plan food of another meal that isn’t in the table is left out too', () => {
-      const fish = { name: 'Filete de tilapia', quantity: 150, unit: 'g', macros: m(190, 39, 0, 4) };
-      expect(breakfastFit([], [fish]).complements.map((c) => c.name)).not.toContain('Filete de tilapia');
-    });
-
-    it('a food of the breakfast plan itself is fine, even chicken', () => {
-      const result = breakfastFit(['Pechuga de pollo']);
-      expect(result.complements[0]).toMatchObject({ name: 'Pechuga de pollo', fromPlan: true });
-    });
-
-    it('other slots keep the table’s lunch foods', () => {
-      const [lunch] = fitPlanOptions({ options: [omelette], budget: breakfastBudget, planFoods: [], complements: COMPLEMENTS, slot: 'lunch' });
-      const [anySlot] = fitPlanOptions({ options: [omelette], budget: breakfastBudget, planFoods: [], complements: COMPLEMENTS });
-      expect(lunch.complements).toEqual(anySlot.complements);
-    });
-  });
-
   it('within ±10% kcal and ±5 g of protein: as it is', () => {
     const [result] = fit([chickenAndPotato], m(380, 42, 30, 8));
     expect(result).toMatchObject({ verdict: 'as_is', complements: [], reductions: [] });
