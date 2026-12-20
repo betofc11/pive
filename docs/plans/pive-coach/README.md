@@ -344,7 +344,7 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
 
-### 2026-12-20 · Fase 3 · Fixes de la tarjeta de comidas sin registrar · PR [#__PR__](https://github.com/betofc11/pive/pull/__PR__)
+### 2026-12-20 · Fase 3 · Fixes de la tarjeta de comidas sin registrar · PR [#22](https://github.com/betofc11/pive/pull/22)
 - **Qué pasó (prueba en el iPhone):** la tarjeta "¿Desayunaste?" quedaba pegada a [Registrar así], y el consejo hacía la misma pregunta en su texto ("¿sí alcanzaste a desayunar hoy?"), justo encima de los botones.
 - **Qué se hizo:**
   - **Márgenes:** la tarjeta lleva el mismo espacio arriba que lo demás del consejo (`MissedMealPrompt` acepta `style`).
