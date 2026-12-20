@@ -218,6 +218,8 @@ Se calcula para calorías y para cada macro.
 
 **Regla de oro:** primero lo que dijo tu nutricionista. Para compensar se **agrega** algo concreto o se **ajusta una porción**. No se reemplaza el plan sin razón.
 
+**El plan es la medida** (cambio tras la primera prueba real, 2026-12-20): si vas al día con tu plan, cualquier opción encaja tal cual y no se agrega nada. Solo se compensa lo que las comidas anteriores dejaron pendiente o pasaron **frente al plan** (`planCarryover`: para cada tiempo registrado, lo que el plan espera menos lo que comiste; un tiempo perdido cuenta todo lo que esperaba; lo que comiste fuera de los tiempos resta). Eso va a la **próxima** comida. Lo que el plan espera de un tiempo es el promedio de sus opciones, macro por macro. Las metas de macros del perfil siguen mandando en el restante del día, pero no en qué agregar a una opción.
+
 **Lo que hace el código** para un tiempo:
 
 1. Toma las opciones del plan, con macros por ingrediente.
@@ -225,7 +227,7 @@ Se calcula para calorías y para cada macro.
 3. Las ordena por ajuste: proteína primero, luego calorías.
 4. Para cada opción:
    - **Brecha chica** (±10% de las kcal y ±5 g de proteína) → **tal cual**.
-   - **Falta** → **complementos**: primero los alimentos de ese mismo tiempo en tu plan, luego los del resto del plan y luego la tabla curada. En el desayuno no se sugieren comidas de almuerzo o cena (pollo, atún, carne molida…). Calcula los gramos para cerrar el macro que más falta, redondeados a porciones razonables. Devuelve los 3 mejores.
+   - **Falta** → **complementos**: primero los alimentos de ese mismo tiempo en tu plan, luego los del resto del plan y luego la tabla curada. Calcula los gramos para cerrar el macro que más falta, redondeados a porciones razonables. Devuelve los 3 mejores.
    - **Sobra** → **reducir la porción** del ingrediente que más aporta del macro que sobra. Nunca a cero, nunca eliminar la comida.
 
 **La tabla curada de complementos:**
