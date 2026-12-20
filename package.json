@@ -12,7 +12,8 @@
     "test": "jest",
     "test:emulator": "npx firebase-tools emulators:exec --only auth,firestore --project demo-pive \"jest --testPathIgnorePatterns=/node_modules/ --testMatch=**/*.emulator.test.ts\"",
     "deploy:functions": "npm run --prefix functions build && npx firebase-tools deploy --only functions",
-    "deploy:rules": "npx firebase-tools deploy --only firestore:rules"
+    "deploy:rules": "npx firebase-tools deploy --only firestore:rules",
+    "deploy:indexes": "npx firebase-tools deploy --only firestore:indexes"
   },
   "dependencies": {
     "@expo-google-fonts/epilogue": "^0.4.2",

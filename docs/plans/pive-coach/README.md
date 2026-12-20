@@ -42,7 +42,7 @@ Si una fase es grande, puede ir en varios PRs (cada archivo sugiere cómo partir
 | 0 · Base común de prompts y medición | `fase-0-base-prompts.md` | Hecha (falta desplegar) | [#16](https://github.com/betofc11/pive/pull/16) | — |
 | 1 · Comidas por tiempo + plan como base | `fase-1-comidas-por-tiempo.md` | Hecha (falta desplegar) | [#17](https://github.com/betofc11/pive/pull/17) | 0 |
 | 2 · Memoria + ubicación | `fase-2-memoria-ubicacion.md` | Hecha (falta desplegar). **Ubicación construida pero apagada** (pospuesta, ver abajo) | [#18](https://github.com/betofc11/pive/pull/18) | 0, 1 |
-| 3 · Chat + planes y límites | `fase-3-chat-limites.md` | En curso | — | 1, 2 |
+| 3 · Chat + planes y límites | `fase-3-chat-limites.md` | Hecha (falta desplegar) | [#19](https://github.com/betofc11/pive/pull/19) | 1, 2 |
 | 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | Pendiente | — | 0 (2 y 3 opcionales) |
 | 5 · Apple Health | `fase-5-apple-health.md` | Pendiente (requiere app nativa) | — | 4 |
 
@@ -52,7 +52,7 @@ Estados posibles: **Pendiente**, **En curso**, **Hecha**, **Bloqueada** (con el 
 
 | Qué | Estado | Para activarla |
 |---|---|---|
-| **Ubicación** (ciudad y país en el consejo y el chat) | Pospuesta el 2026-12-20: no queremos sacar la API key de Geocoding todavía. El código está hecho y probado (PR [#18](https://github.com/betofc11/pive/pull/18)), pero apagado | 1. Activar la API de Geocoding y guardar la key: `npx firebase-tools functions:secrets:set GEOCODING_API_KEY`. 2. Descomentar `export { resolverUbicacion }` en `functions/src/index.ts` y desplegar las Functions. 3. Poner `LOCATION_ENABLED = true` en `src/lib/location.ts` y desplegar la app. 4. Probar el permiso en la PWA del iPhone. 5. Hacer lo de "Al abrir el chat" de la fase 3 que dependa de la ubicación |
+| **Ubicación** (ciudad y país en el consejo y el chat) | Pospuesta el 2026-12-20: no queremos sacar la API key de Geocoding todavía. El código está hecho y probado (PR [#18](https://github.com/betofc11/pive/pull/18)), pero apagado | 1. Activar la API de Geocoding y guardar la key: `npx firebase-tools functions:secrets:set GEOCODING_API_KEY`. 2. Descomentar `export { resolverUbicacion }` en `functions/src/index.ts` y desplegar las Functions. 3. Poner `LOCATION_ENABLED = true` en `src/lib/location.ts` y desplegar la app. 4. Probar el permiso en la PWA del iPhone. 5. Probar el chat: al abrirlo ya refresca la ubicación automática vieja y muestra el aviso, detrás de la misma constante (`app/chat.tsx`) |
 
 La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la herramienta del chat y el límite mensual de rutinas se dejan para después.
 
@@ -91,22 +91,26 @@ La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la h
 | Ajuste del plan | `fitPlanOptions`, `buildMealFromFit` | `functions/src/shared/meals/planFit.ts` | 1 |
 | Complementos | `COMPLEMENTS`, `COMPLEMENTS_REVIEWED` | `functions/src/shared/meals/complements.ts` | 1 |
 | Comparar nombres de alimentos | `foodTokens`, `foodNamesMatch` | `functions/src/shared/meals/planFit.ts` | 1 |
-| Consejo (servidor) | `prepareDayAdvice`, `parseAdviceChoice`, `buildAdviceProposal`; ruta vieja en `adviceLegacy.ts` | `functions/src/ai/tasks/advice.ts` | 1 |
+| Consejo (servidor) | `prepareDayAdvice`, `parseAdviceChoice`, `buildAdviceProposal` | `functions/src/ai/tasks/advice.ts` | 1 |
+| El día calculado (consejo y chat) | `buildDayState`, `withMeals`, `planFitsForSlot`, `formatUserContext` | `functions/src/ai/context/dayState.ts` | 3 |
 | Bloques de prompt | `PIVE_CORE`, `NUTRITION_RULES`, `TRAINING_RULES` | `functions/src/ai/prompts/` | 0 |
-| Contexto para la IA | `formatDayContext`, `formatMemoryContext`, `formatLocationContext` | `functions/src/ai/context/` | 1–2 |
+| Contexto para la IA | `formatDayContext`, `formatSlotPlan`, `formatMemoryContext`, `formatLocationContext` | `functions/src/ai/context/` | 1–3 |
 | Uso y costo | `recordUsage` (escribe), `featureUsageDelta`, `resolveUsageDate`, `MODEL_PRICES` (puros) | `functions/src/usage.ts`, `functions/src/usageCost.ts` | 0 |
-| Contratos de los endpoints | `FoodAnalysis`, `IngredientsMacros`, `NutritionPlanAnalysis`, `BodyCompositionAnalysis`, `WorkoutPlanAnalysis`, `AdviceRequest`, `AdviceResponse`, `AdviceProposal` (`LegacyAdviceRequest` hasta la fase 3) | `functions/src/shared/api.ts` | 0–1 |
+| Contratos de los endpoints | `FoodAnalysis`, `IngredientsMacros`, `NutritionPlanAnalysis`, `BodyCompositionAnalysis`, `WorkoutPlanAnalysis`, `AdviceRequest`, `AdviceResponse`, `AdviceProposal`, `ChatRequest`, `ChatResponse`, `ChatMessage`, `MealProposal`, `ChatActionRequest`, `CoachSession` | `functions/src/shared/api.ts` | 0–3 |
 | Fechas `YYYY-MM-DD` y horas `HH:mm` | `isDateKey`, `dateKeyToUtcMs`, `weekdayLabel`, `isClockTime`, `clockToMinutes`, `utcOffsetFromLocalClock`, `isoToLocalClock` | `functions/src/shared/dates.ts` | 0–1 |
 | Normalizar respuestas de la IA | `normalizeFoodAnalysis`, `mergeIngredientMacros`, `normalizeNutritionPlan`… | `functions/src/ai/tasks/` | 0 |
-| Límites y plan de pago | `PLAN_LIMITS`, `checkAndConsume`, `Entitlements` | `functions/src/limits.ts` | 3 |
+| Límites y plan de pago | `PLAN_LIMITS`, `resolveTier`, `decideConsume`, `limitResetAt`, `Entitlements` (puros); `getTier`, `checkAndConsume`, `consumeOrReject` (Firestore) | `functions/src/shared/limits.ts`, `functions/src/limits.ts` | 3 |
+| Límites en la app | `LimitReachedError`, `useEntitlements`, `limitReachedMessage`, `chatRemainingLabel` | `src/services/geminiService.ts`, `src/hooks/`, `src/lib/limits.ts` | 3 |
 | Memoria | `MemoryFact`, `CoachMemory`, `MemoryOp`, `parseCoachMemory`, `validateMemoryOps`, `applyMemoryOps`, `pruneMemory`, `replacePlanFacts`, `avoidedFoods`, `editFactText` | `functions/src/shared/memory/` (`memory`, `ops`, `prune`, `plan`, `foods`, `edit`) | 2 |
 | Memoria en el servidor | `loadActiveMemory` (lee y limpia), `deleteMemoryFacts` | `functions/src/memory/store.ts` | 2 |
 | Memoria en la app | `subscribeToMemory`, `applyPlanRestrictions`…, `useCoachMemory`, `MemorySection` | `src/services/memoryService.ts`, `src/hooks/`, `src/components/profile/` | 2 |
-| Consolidación | `consolidateSession` (lógica), `consolidarMemoria` (programada); prompt `MEMORY_INSTRUCTION`, `buildConsolidationContents`, `parseMemoryOpsResponse` | `functions/src/memory/consolidate.ts`, `functions/src/ai/tasks/memory.ts` | 2–3 |
+| Consolidación | `consolidateSession` (lógica), `consolidateSessionRef` (reclama la sesión), `consolidarMemoria` (programada); prompt `MEMORY_INSTRUCTION`, `buildConsolidationContents`, `parseMemoryOpsResponse` | `functions/src/memory/consolidate.ts`, `functions/src/chat/store.ts`, `functions/src/endpoints/`, `functions/src/ai/tasks/memory.ts` | 2–3 |
 | Ubicación | `UserLocation`, `ResolvedPlace`, `placeLabel`, `timeAgoLabel` | `functions/src/shared/location.ts` | 2 |
 | Ubicación en la app | `requestCoarsePosition`, `getCoarsePositionIfGranted`, `refreshAutoLocation`, `roundCoords`, `shouldShowLocationNotice`, `isAutoLocationStale`, `useDetectLocation`, `LocationNotice`, `LocationSection` | `src/services/locationService*.ts`, `src/services/locationProfileService.ts`, `src/lib/location.ts`, `src/hooks/`, `src/components/` | 2 |
 | Ubicación en el servidor | endpoint `resolverUbicacion`, `parseGeocoding`, `parseLatLng` | `functions/src/endpoints/`, `functions/src/location/` | 2 |
-| Chat | endpoint `chatPive`, `CoachSession`, herramientas `getDaySummary`, `getPlanOptions`, `estimateMeal`, `proposeMealLog`, `getTraining` | `functions/src/chat/` | 3 |
+| Chat (servidor) | endpoints `chatPive` y `chatPiveAccion`; sesiones (`session.ts`: `canReuseSession`, `planSummary`, `buildChatContents`…), herramientas (`tools.ts`: `TOOLS`, `createChatTools`, `TOOL_LIMITS`), ciclo (`loop.ts`: `runToolLoop`), Firestore (`store.ts`); prompt `CHAT_INSTRUCTION` | `functions/src/chat/`, `functions/src/ai/tasks/chat.ts` | 3 |
+| Chat (compartido) | `SESSION_IDLE_MS`, `isSessionActive` | `functions/src/shared/chat.ts` | 3 |
+| Chat en la app | `chatShortcuts`, `chatView`, `proposalsOf`, `useLatestChatSession`, `useTrainedToday`, `sendChatMessage`, `sendChatAction`; componentes `ChatMessageList`, `ChatInput`, `ProposalCard`, `NoticeBubble` | `src/lib/chat.ts`, `src/hooks/`, `src/services/geminiService.ts`, `src/components/chat/`, `app/chat.tsx` | 3 |
 | Rutinas v2 | `WorkoutBlock` (`strength`, `run`, `mobility`), `normalizeWorkoutDay`, endpoint `generarPlanEntrenamiento` | `functions/src/shared/workouts/` | 4 |
 
 ### Firestore
@@ -157,7 +161,7 @@ La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la h
 | Fase 1 | Revisar la tabla de complementos, idealmente con tu nutricionista. Confirmar los pesos y horarios por defecto de los tiempos de comida |
 | Fase 2 | Probar la memoria en la PWA del iPhone ("Lo que Pive sabe de ti" y un plan "sin lácteos"). La ubicación está apagada: no hace falta la API key de Geocoding |
 | Al activar la ubicación | Activar la API de Geocoding en Google Cloud, crear una API key restringida a esa API y guardarla con `npx firebase-tools functions:secrets:set GEOCODING_API_KEY`. Probar los permisos en la PWA del iPhone |
-| Fase 3 | Desplegar los índices de Firestore (`npx firebase-tools deploy --only firestore:indexes`). Probar el chat en el iPhone |
+| Fase 3 | Desplegar los índices de Firestore (`npm run deploy:indexes`) y revisar en Cloud Scheduler que `consolidarMemoria` corra. Probar el chat en el iPhone (la verificación manual de `fase-3-chat-limites.md`) |
 | Fase 4 | Validar las reglas de entrenamiento híbrido con un entrenador |
 | Fase 5 | Generar una build nativa de iOS y probarla en un dispositivo |
 
@@ -339,3 +343,36 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
 - **Notas para la fase 3:**
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
+
+### 2026-12-20 · Fase 3 · PR [#19](https://github.com/betofc11/pive/pull/19)
+- **Qué se hizo:**
+  - **PR A (planes y límites):** `shared/limits.ts` (puro) y `functions/src/limits.ts` (`getTier`, `checkAndConsume` en transacción, `consumeOrReject`); los 4 endpoints de análisis cuentan; regla `private/` con tests de emulador; en la app, `LimitReachedError`, `useEntitlements` y mensajes amables.
+  - **PR B (backend del chat):** `chatPive` con sesiones, contexto del día, 5 herramientas, ciclo de herramientas y resumen; `chatPiveAccion`; `consolidarMemoria` cada 30 min; regla `coachSessions` e índice compuesto. Se borró la ruta vieja del consejo.
+  - **PR C (UI):** tarjeta del consejo con ↻ visible, "Pregúntale a Pive…" / "Continuar conversación" y atajos; ruta `/chat` (modal) con propuestas, 👍/👎, límites y aviso de memoria.
+  - Se corrieron lint, los dos `tsc`, `npm test` (459), `npm run test:emulator` (50, con `npx firebase-tools@14` porque la sesión tiene Java 21), `npm run build` y el build de Functions. **La UI se vio en Chromium** (perfil iPhone 13) contra los emuladores, con un parche local que no se commiteó: atajos, `/chat` directo, envío de un atajo, error con el texto devuelto al campo y [Registrar] en otro tiempo. **No se probó con Gemini** (no hay key en la nube) ni se escribieron evals del chat.
+- **Desviaciones del plan (y por qué):**
+  - **Un solo PR para A, B y C:** la sesión solo puede empujar a una rama. Los commits van separados por PR.
+  - **CI con Java 25:** `firebase-tools` dejó de aceptar Java 21 y la CI de `main` fallaba desde el 2026-12-20. Se cambió en `ci.yml`, `CLAUDE.md` y el README.
+  - **`shared/limits.ts` puro:** la app calcula lo que te queda con los mismos números que el servidor. El conteo va en el mapa `limits` del mismo documento de `usage` que usa `recordUsage` (los mensuales, en `usage/{YYYY-MM}`), y la fecha sale de `resolveUsageDate`.
+  - **Qué cuenta como análisis:** foto o descripción de comida, plan nutricional, composición corporal y rutina subida. El consejo y `calcularMacrosIngredientes` no cuentan.
+  - **Refactor `ai/context/dayState.ts`:** `buildDayState`, `planFitsForSlot` y `formatUserContext` salen de `prepareDayAdvice`, para que el chat y el consejo digan los mismos números. La salida del consejo no cambia.
+  - **Contrato:** `CoachSession.consolidatedUpTo` (una sesión puede seguir después de consolidarse y solo se consolida lo nuevo) y `ChatMessage.proposalIds` (la UI pone cada propuesta bajo su respuesta).
+  - **Catálogo de alimentos conocidos** en las herramientas: complementos, luego el plan, luego las estimaciones (gana el último). Un nombre más corto encuentra uno más largo ("queso" → "Queso tierno"), nunca al revés ("plátano maduro frito" no es "plátano maduro cocido": hay que estimarlo). Misma unidad o nada.
+  - **`estimateMeal` suma la comida estimada al día de esa respuesta**, así `getPlanOptions` y `getDaySummary` ya ven los presupuestos nuevos.
+  - **Topes por mensaje** (`TOOL_LIMITS`): 8 llamadas a herramientas, 2 estimaciones, 3 propuestas y 30 días hacia atrás.
+  - **Modelo del chat:** el del plan (`PLAN_LIMITS[tier].chatModel`, hoy `light`), con `thinkingLevel: LOW` y 1024 tokens de salida. **`thinkingLevel` no se verificó con el modelo real.** El timeout de `chatPive` es 120 s.
+  - **El resumen** usa el modelo `light` y cuenta como uso de `chat`.
+  - **`noticeSeenAt` se guarda después de guardar la sesión:** si el modelo falla, el siguiente mensaje vuelve a mostrar el aviso.
+  - **`estimateFood` acepta el país** del perfil (hoy no hay, porque la ubicación está apagada).
+  - **UI:** además de `?q=` hay `?qa=` (el atajo que lo envió). Tocar el texto del consejo abre el chat. No hay botón [Descartar] aunque el contrato acepta `dismissed`. La comida registrada desde una propuesta no guarda ingredientes (`Meal` no tiene ese campo).
+  - **`FoodDialog`** acepta `date`, `onSaved`, `initialData.slot` y `initialData.saveAsFavorite`. `getLocalDateString(at?)` acepta una fecha.
+  - **Fix del layout raíz:** mandaba al inicio cualquier URL directa al cargar la sesión. Ahora solo redirige desde el login (con sesión) o hacia él (sin sesión). Sin esto, la verificación "ruta `/chat` directa en la PWA" no pasaba.
+- **Notas para la fase 4:**
+  - **Cómo registrar una herramienta del chat:**
+    1. Agrega su entrada a `TOOLS` en `functions/src/chat/tools.ts`: `description`, `parameters` (JSON Schema) y `run(args, ctx, state)`, que devuelve el texto que lee el modelo. Si lanza un error, el modelo lo recibe como `{ error }`.
+    2. Si necesita datos nuevos, agrega un loader a `ToolContext` y cárgalo en `endpoints/chatPive.ts` (el uid nunca pasa por las herramientas).
+    3. Di cuándo usarla en `CHAT_TASK` (`functions/src/ai/tasks/chat.ts`) con una línea `- nombre: …`. El test de `chat.test.ts` exige que cada herramienta aparezca así, y el de `tools.test.ts` lista los nombres.
+  - **Límite mensual de rutinas:** `generarPlanEntrenamiento` debe llamar a `consumeOrReject(res, uid, "routine", localDate)`. `checkAndConsume` ya cuenta `routine` por mes en `usage/{YYYY-MM}` (con test de emulador). Falta `'routine'` en `UsageFeature` (`functions/src/usageCost.ts`). Subir una rutina (`analizarPlanEntrenamiento`) sigue contando como análisis.
+  - **`getTraining`** lee `workoutPlan.days[].exercises[].muscleGroups` y `workoutHistory` (`dayName`, `startedAt`, `finishedAt`, `exercises[].done`). Con `WorkoutBlock` hay que actualizarla (y su descripción) para que hable de carrera y movilidad.
+  - **El chat ya lleva `TRAINING_RULES`** en su instrucción (`CHAT_INSTRUCTION`).
+  - **"Me falta proteína"** sale siempre que quede más del 30% (también en la mañana, antes de comer). Si molesta, se puede pedir además que haya pasado el desayuno.
