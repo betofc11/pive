@@ -43,7 +43,7 @@ Si una fase es grande, puede ir en varios PRs (cada archivo sugiere cómo partir
 | 1 · Comidas por tiempo + plan como base | `fase-1-comidas-por-tiempo.md` | Hecha (falta desplegar) | [#17](https://github.com/betofc11/pive/pull/17) | 0 |
 | 2 · Memoria + ubicación | `fase-2-memoria-ubicacion.md` | Hecha (falta desplegar). **Ubicación construida pero apagada** (pospuesta, ver abajo) | [#18](https://github.com/betofc11/pive/pull/18) | 0, 1 |
 | 3 · Chat + planes y límites | `fase-3-chat-limites.md` | Hecha (falta desplegar) | [#19](https://github.com/betofc11/pive/pull/19) | 1, 2 |
-| 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | Hecha (falta desplegar) | rama `claude/sleepy-cannon-s81bpw` | 0 (2 y 3 opcionales) |
+| 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | Hecha (falta desplegar) | [#21](https://github.com/betofc11/pive/pull/21) | 0 (2 y 3 opcionales) |
 | 5 · Apple Health | `fase-5-apple-health.md` | Pendiente (requiere app nativa) | — | 4 |
 
 Estados posibles: **Pendiente**, **En curso**, **Hecha**, **Bloqueada** (con el motivo).
@@ -348,7 +348,7 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
 
-### 2026-12-20 · Fase 4 · Rutinas híbridas
+### 2026-12-20 · Fase 4 · Rutinas híbridas · PR [#21](https://github.com/betofc11/pive/pull/21)
 - **Qué se hizo:**
   - **PR A (datos y sesión):** tipos v2 en `shared/workouts/types.ts` con adaptadores: los planes y sesiones viejos (`exercises`) se leen como un bloque de fuerza, sin migrar. `workoutService` crea sesiones con bloques, marca ejercicios por bloque y bloques de carrera o movilidad (con resultado opcional), y `finishWorkoutSession` guarda `blocks`, `summary` y `source: 'app'`. `logManualRun` guarda una carrera suelta (`source: 'manual'`). El historial del perfil y `getTraining` del chat usan el resumen ("4/5 ejercicios · 5 km").
   - **PR B (extractor y generador):** `TRAINING_RULES` suma los principios híbridos de diseno §8, con un comentario de que hay que validarlos con un entrenador. El extractor devuelve bloques. `generarPlanEntrenamiento` (modelo pesado, 120 s) arma una semana con el formulario, la memoria (lesiones, horario, equipo) y la mejor marca por ejercicio; cuenta contra `routine` por mes y registra uso `routine`. En el Coach: ✨ "Generar rutina" → formulario → vista previa → [Guardar] (confirma si reemplaza la rutina) o [Ajustar].
