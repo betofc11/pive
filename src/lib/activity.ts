@@ -30,7 +30,7 @@ export function formatDuration(ms: number): string {
 export function workoutDetail(workout: CompletedWorkout): string {
   const exercises = Array.isArray(workout.exercises) ? workout.exercises : [];
   const done = workout.summary
-    ? formatWorkoutSummary(workout.summary)
+    ? formatWorkoutSummary(workout.summary, ',')
     : `${exercises.filter((ex) => ex.done).length}/${exercises.length} ejercicios`;
   const elapsed = workout.finishedAt - workout.startedAt;
   return [elapsed > 0 ? formatDuration(elapsed) : '', done].filter(Boolean).join(' · ');
@@ -69,7 +69,7 @@ export function buildActivityItems(
     items.push({ id: 'nutrition-plan', type: 'nutritionPlan', title: 'Plan Nutricional Subido', timestamp: profile.nutritionalPlan.extractedAt });
   }
   if (profile?.workoutPlan?.extractedAt) {
-    items.push({ id: 'workout-plan', type: 'workoutPlan', title: 'Rutina de Entrenamiento Subida', timestamp: profile.workoutPlan.extractedAt });
+    items.push({ id: 'workout-plan', type: 'workoutPlan', title: 'Rutina de Entrenamiento Guardada', timestamp: profile.workoutPlan.extractedAt });
   }
 
   return items

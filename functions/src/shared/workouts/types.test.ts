@@ -181,6 +181,7 @@ describe('formatWorkoutSummary', () => {
     expect(formatWorkoutSummary({ strengthDone: 4, strengthTotal: 5, runKm: 5 })).toBe('4/5 ejercicios · 5 km');
     expect(formatWorkoutSummary({ strengthDone: 0, strengthTotal: 0, runMin: 35, mobilityMin: 10 })).toBe('35 min de carrera · 10 min movilidad');
     expect(formatWorkoutSummary({ strengthDone: 0, strengthTotal: 0 })).toBe('');
+    expect(formatWorkoutSummary({ strengthDone: 0, strengthTotal: 0, runKm: 4.6 }, ',')).toBe('4,6 km');
   });
 });
 
@@ -188,6 +189,7 @@ describe('describeRunTarget', () => {
   it('lists the target of a run', () => {
     expect(describeRunTarget({ kind: 'run', runType: 'easy', durationMin: 40, distanceKm: 6, targetPace: '5:45/km', zone: 2 })).toBe('Suave · 40 min · 6 km · 5:45/km · Z2');
     expect(describeRunTarget({ kind: 'run', runType: 'intervals', intervals: { reps: 6, work: '400 m', rest: '90 s' } })).toBe('Intervalos · 6 × 400 m (90 s)');
+    expect(describeRunTarget({ kind: 'run', runType: 'long', distanceKm: 12.5 }, ',')).toBe('Largo · 12,5 km');
   });
 });
 

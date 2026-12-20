@@ -19,7 +19,7 @@ export function ActiveBlockCard({ block, onSetDone }: ActiveBlockCardProps) {
   const isRun = block.kind === 'run';
   const color = isRun ? BLOCK_COLORS.run : BLOCK_COLORS.mobility;
   const title = isRun ? 'Carrera' : 'Movilidad';
-  const target = isRun ? describeRunTarget(block) : `${block.durationMin} min`;
+  const target = isRun ? describeRunTarget(block, ',') : `${block.durationMin} min`;
 
   // Not awaited for the UI: offline, Firestore applies the write locally (the card changes at once) and only
   // resolves it once it reaches the server

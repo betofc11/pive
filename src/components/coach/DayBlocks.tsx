@@ -18,7 +18,7 @@ export function RunTarget({ block }: { block: RunBlock }) {
         <Footprints size={16} color={BLOCK_COLORS.run} />
         <Text style={[styles.blockTitle, { color: BLOCK_COLORS.run }]}>Carrera</Text>
       </View>
-      <Text style={styles.blockText}>{describeRunTarget(block)}</Text>
+      <Text style={styles.blockText}>{describeRunTarget(block, ',')}</Text>
       {block.notes ? <Text style={styles.blockNotes}>{block.notes}</Text> : null}
     </View>
   );

@@ -193,7 +193,7 @@ export default function CoachScreen() {
         scrollEventThrottle={16}
       >
         <View style={styles.header}>
-          <View>
+          <View style={styles.headerText}>
             <Text style={styles.title}>Tus <Text style={styles.highlightText}>Rutinas</Text></Text>
             <Text style={styles.subtitle}>Estructura tu entrenamiento con Pive AI.</Text>
           </View>
@@ -329,6 +329,10 @@ const styles = StyleSheet.create({
     fontFamily: Theme.fonts.bodyBold,
     fontSize: 14,
     color: Theme.colors.secondary,
+  },
+  headerText: {
+    flex: 1,
+    marginRight: 12,
   },
   headerButtons: {
     flexDirection: 'row',

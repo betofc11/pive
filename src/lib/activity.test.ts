@@ -34,7 +34,7 @@ describe('buildActivityItems', () => {
       ['record', 'Nuevo Récord · Press de Banca 80 kg'],
       ['metrics', 'Composición Actualizada · 77,4 kg'],
       ['nutritionPlan', 'Plan Nutricional Subido'],
-      ['workoutPlan', 'Rutina de Entrenamiento Subida'],
+      ['workoutPlan', 'Rutina de Entrenamiento Guardada'],
     ]);
   });
 
@@ -75,9 +75,9 @@ describe('workoutDetail', () => {
       ...workout('2026-10-20T12:00:00.000Z', 0, []),
       dayName: 'Carrera larga',
       source: 'manual',
-      summary: { strengthDone: 0, strengthTotal: 0, runKm: 14 },
+      summary: { strengthDone: 0, strengthTotal: 0, runKm: 14.5 },
     };
-    expect(workoutDetail(run)).toBe('14 km');
+    expect(workoutDetail(run)).toBe('14,5 km');
     expect(buildActivityItems([], [], [run], null)[0].title).toBe('Actividad Registrada · Carrera larga');
   });
 });

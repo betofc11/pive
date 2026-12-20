@@ -308,28 +308,31 @@ export function sessionExercises(session: ActiveWorkoutSessionV2): ActiveExercis
   return session.blocks.flatMap((b) => (b.kind === 'strength' ? b.exercises : []));
 }
 
-/** "5 km", "5.2 km" */
-const km = (n: number) => `${round(n, 1)} km`;
+/** How decimals are written: '.' for the model, ',' for the app's screens (as formatNum) */
+export type DecimalMark = '.' | ',';
+
+/** "5 km", "5.2 km" (or "5,2 km") */
+const km = (n: number, mark: DecimalMark) => `${String(round(n, 1)).replace('.', mark)} km`;
 
 /** "4/5 ejercicios · 5 km · 10 min movilidad": only the parts the session had */
-export function formatWorkoutSummary(summary: WorkoutSummary): string {
+export function formatWorkoutSummary(summary: WorkoutSummary, mark: DecimalMark = '.'): string {
   const parts: string[] = [];
   if (summary.strengthTotal > 0) parts.push(`${summary.strengthDone}/${summary.strengthTotal} ejercicios`);
-  if (summary.runKm) parts.push(km(summary.runKm));
+  if (summary.runKm) parts.push(km(summary.runKm, mark));
   else if (summary.runMin) parts.push(`${summary.runMin} min de carrera`);
   if (summary.mobilityMin) parts.push(`${summary.mobilityMin} min movilidad`);
   return parts.join(' · ');
 }
 
 /** "Suave · 40 min · 6 km · 5:45/km · Z2" or "Intervalos · 6 × 400 m (90 s)": the target of a run block */
-export function describeRunTarget(block: RunBlock): string {
+export function describeRunTarget(block: RunBlock, mark: DecimalMark = '.'): string {
   const parts: string[] = [RUN_TYPE_LABELS[block.runType]];
   if (block.intervals) {
     const { reps, work, rest } = block.intervals;
     parts.push(`${reps} × ${work}${rest ? ` (${rest})` : ''}`);
   }
   if (block.durationMin) parts.push(`${block.durationMin} min`);
-  if (block.distanceKm) parts.push(km(block.distanceKm));
+  if (block.distanceKm) parts.push(km(block.distanceKm, mark));
   if (block.targetPace) parts.push(block.targetPace);
   if (block.zone) parts.push(`Z${block.zone}`);
   return parts.join(' · ');
