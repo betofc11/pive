@@ -1,5 +1,6 @@
 import { aiEndpoint } from "../http";
 import { recordUsage } from "../usage";
+import { consumeOrReject } from "../limits";
 import { requireAi } from "../ai/gemini";
 import { estimateFood } from "../ai/estimateFood";
 
@@ -16,6 +17,8 @@ export const analizarImagenComida = aiEndpoint("analizarImagenComida", "Error an
 
   const ai = requireAi(res);
   if (!ai) return;
+  // Counts toward the daily analyses of the plan (limits.ts) before the model is called
+  if (!(await consumeOrReject(res, uid, "analysis", localDate))) return;
 
   const { analysis, usageMetadata, model } = await estimateFood(ai, {
     description,

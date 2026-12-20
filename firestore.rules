@@ -136,6 +136,13 @@ service cloud.firestore {
       match /coach/{docId} {
         allow read, write: if isOwner(userId);
       }
+
+      // What the user may do (private/entitlements: their plan). Only the server writes it: if the owner could, they'd
+      // give themselves premium. That's why it isn't a field of users/{userId}, which the owner can write freely.
+      match /private/{docId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
     }
 
     // Default deny
