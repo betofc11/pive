@@ -3,7 +3,7 @@
 // reduces ONE portion. Every quantity is calculated here; the model only picks among these and writes.
 // Shared by the app and the Cloud Functions: pure TypeScript, no imports from npm, React Native or Node.
 import { type IngredientWithMacros, mealMacrosFromIngredients, rescaleIngredient } from '../ingredients';
-import { isMacros, type Macros, roundMacros, scaleMacros, subtractMacros, sumMacros } from '../macros';
+import { isMacros, type Macros, roundMacros, scaleMacros, subtractMacros, sumMacros, ZERO_MACROS } from '../macros';
 import type { Complement } from './complements';
 import { optionMacros, type PlanOptionLike } from './plan';
 import type { MealSlot } from './slots';
@@ -109,6 +109,8 @@ interface Candidate {
   maxGrams: number;
   step: number;
   fromPlan: boolean;
+  /** 0: a food of this slot's plan options; 1: of the rest of the plan; 2: the curated table. Lower goes first */
+  tier: 0 | 1 | 2;
   piece?: Complement['piece'];
 }
 
@@ -117,8 +119,15 @@ const GRAM_UNITS = new Set(['g', 'gr', 'grs', 'gramo', 'gramos', 'ml', 'mililitr
 const termsOf = (c: Complement) => [c.name, ...c.aliases];
 
 /** Plan foods (in grams or ml) first, then the curated table; without the foods to avoid. */
-function buildCandidates(planFoods: IngredientWithMacros[], complements: Complement[], excludeFoods: string[]): Candidate[] {
+function buildCandidates(input: {
+  planFoods: IngredientWithMacros[];
+  slotFoodNames: string[];
+  complements: Complement[];
+  excludeFoods: string[];
+}): Candidate[] {
+  const { planFoods, complements, excludeFoods } = input;
   const avoided = (names: string[]) => excludeFoods.some((food) => foodNamesMatch(names, food));
+  const slotFoods = new Set(input.slotFoodNames.map((name) => name.trim().toLowerCase()));
   const candidates: Candidate[] = [];
 
   for (const food of planFoods) {
@@ -127,6 +136,7 @@ function buildCandidates(planFoods: IngredientWithMacros[], complements: Complem
     if (avoided([food.name])) continue;
     const curated = complements.find((c) => foodNamesMatch(termsOf(c), food.name));
     if (curated && candidates.some((c) => c.complementId === curated.id)) continue;
+    const ofSlot = slotFoods.has(food.name.trim().toLowerCase());
     candidates.push({
       complementId: curated?.id ?? null,
       name: food.name,
@@ -135,6 +145,7 @@ function buildCandidates(planFoods: IngredientWithMacros[], complements: Complem
       perGram: scaleMacros(food.macros, 1 / food.quantity),
       ...(curated ? { minGrams: curated.minGrams, maxGrams: curated.maxGrams, step: curated.step } : PLAN_FOOD_LIMITS),
       fromPlan: true,
+      tier: ofSlot ? 0 : 1,
       piece: curated?.piece,
     });
   }
@@ -151,6 +162,7 @@ function buildCandidates(planFoods: IngredientWithMacros[], complements: Complem
       maxGrams: c.maxGrams,
       step: c.step,
       fromPlan: false,
+      tier: 2,
       piece: c.piece,
     });
   }
@@ -168,13 +180,17 @@ function gapScore(gap: Macros): number {
 }
 
 /** The best quantity of a candidate for a gap, or null if none improves it enough to be worth saying. */
-function bestComplement(candidate: Candidate, gap: Macros, target: 'protein' | 'calories'): { suggestion: ComplementSuggestion; score: number } | null {
+function bestComplement(
+  candidate: Candidate,
+  gap: Macros,
+  target: 'protein' | 'calories',
+): { suggestion: ComplementSuggestion; score: number; tier: Candidate['tier'] } | null {
   const { perGram } = candidate;
   if (perGram[target] <= 0) return null;
   if (target === 'protein' && (perGram.protein * 4) / perGram.calories < PROTEIN_SOURCE_MIN_SHARE) return null;
 
   const before = gapScore(gap);
-  let best: { suggestion: ComplementSuggestion; score: number } | null = null;
+  let best: { suggestion: ComplementSuggestion; score: number; tier: Candidate['tier'] } | null = null;
   for (let grams = candidate.minGrams; grams <= candidate.maxGrams + 1e-9; grams += candidate.step) {
     const adds = roundMacros(scaleMacros(perGram, grams));
     if (adds[target] < MIN_TARGET_CLOSED * gap[target]) continue;
@@ -192,7 +208,7 @@ function bestComplement(candidate: Candidate, gap: Macros, target: 'protein' | '
       if (candidate.piece && count >= 1 && Math.abs(count - Math.round(count)) < 0.01) {
         suggestion.pieces = { count: Math.round(count), label: candidate.piece.label };
       }
-      best = { score, suggestion };
+      best = { score, suggestion, tier: candidate.tier };
     }
   }
   // It has to close at least a quarter of the gap
@@ -242,29 +258,44 @@ function reductionsFor(option: PlanOptionLike, gap: Macros, proteinShort: boolea
 
 /**
  * Each option of a slot against its budget, best fit first (protein weighs double, then kcal).
+ * With `carried` instead of a budget, each option's budget is the option itself plus what earlier meals left
+ * pending against the plan (planCarryover): on a day that follows the plan every option fits as it is, and the
+ * options keep the plan's order.
  * - Within tolerance → `as_is`.
  * - Over on kcal → `reduce`: smaller portions of the ingredient that gives the most of what's over.
- * - Short on protein or kcal → `add`: up to 3 complements, the plan's own foods first, never one the option
- *   already has.
+ * - Short on protein or kcal → `add`: up to 3 complements, never one the option already has: the foods of this
+ *   slot's plan options first, then the rest of the plan's, then the curated table.
  * Options without macros are left out (old plans): there's nothing to calculate with.
  */
 export function fitPlanOptions(input: {
   options: PlanOptionLike[];
-  budget: Macros;
+  /** One budget for every option. Ignored when `carried` is given */
+  budget?: Macros;
+  /** What earlier meals left pending (+) or went over (−) against the plan, for this slot */
+  carried?: Macros;
   planFoods: IngredientWithMacros[];
+  /** The names of the foods in this slot's plan options: offered before the rest of the plan's */
+  slotFoodNames?: string[];
   complements: Complement[];
   /** Foods the user avoids or is allergic to (phase 2 fills it from the memory) */
   excludeFoods?: string[];
 }): PlanOptionFit[] {
-  const budget = roundMacros(input.budget);
-  const candidates = buildCandidates(input.planFoods, input.complements, input.excludeFoods ?? []);
-  const kcalTolerance = FIT.asIsKcalTolerance * Math.max(0, budget.calories);
+  const carried = input.carried ? roundMacros(input.carried) : null;
+  const sharedBudget = roundMacros(input.budget ?? ZERO_MACROS);
+  const candidates = buildCandidates({
+    planFoods: input.planFoods,
+    slotFoodNames: input.slotFoodNames ?? [],
+    complements: input.complements,
+    excludeFoods: input.excludeFoods ?? [],
+  });
 
   const fits: Array<PlanOptionFit & { score: number }> = [];
   input.options.forEach((option, optionIndex) => {
     const raw = optionMacros(option);
     if (!raw) return;
     const macros = roundMacros(raw);
+    const budget = carried ? sumMacros([macros, carried]) : sharedBudget;
+    const kcalTolerance = FIT.asIsKcalTolerance * Math.max(0, budget.calories);
     const gap = subtractMacros(budget, macros);
     const over = gap.calories < -kcalTolerance;
     const proteinShort = gap.protein > FIT.asIsProteinToleranceG;
@@ -279,12 +310,9 @@ export function fitPlanOptions(input: {
       const scored = candidates
         .filter((candidate) => !ownFoods.some((food) => foodNamesMatch(candidate.terms, food)))
         .map((candidate) => bestComplement(candidate, gap, target))
-        .filter((c): c is { suggestion: ComplementSuggestion; score: number } => c !== null);
-      const byScore = (a: { score: number }, b: { score: number }) => a.score - b.score;
-      complements = [
-        ...scored.filter((c) => c.suggestion.fromPlan).sort(byScore),
-        ...scored.filter((c) => !c.suggestion.fromPlan).sort(byScore),
-      ]
+        .filter((c) => c !== null);
+      complements = scored
+        .sort((a, b) => a.tier - b.tier || a.score - b.score)
         .slice(0, FIT.maxSuggestions)
         .map((c) => c.suggestion);
     }
@@ -302,6 +330,37 @@ export function fitPlanOptions(input: {
   });
 
   return fits.sort((a, b) => a.score - b.score).map(({ score: _score, ...fit }) => fit);
+}
+
+export interface PlanFitChoice {
+  fit: PlanOptionFit;
+  complementIndex: number | null;
+  reductionIndex: number | null;
+}
+
+/** A whole number from 1 up to `length`, as a 0-based index; null otherwise */
+const toIndex = (value: unknown, length: number): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= length ? value - 1 : null;
+
+/**
+ * The model's choice, by the numbers it read in the context: the option by its number in the plan ("Opción 3" →
+ * the plan's third option, wherever it is in the best-fit order), and the complement or reduction by its number
+ * under that option. Only the adjustment the option needs is kept: a complement if it falls short, a reduction if
+ * it goes over. Null if the option isn't among the fits.
+ */
+export function choosePlanFit(
+  fits: PlanOptionFit[] | null | undefined,
+  numbers: { option: unknown; complement?: unknown; reduction?: unknown },
+): PlanFitChoice | null {
+  const optionNumber = numbers.option;
+  if (!fits || typeof optionNumber !== 'number' || !Number.isInteger(optionNumber)) return null;
+  const fit = fits.find((f) => f.optionIndex === optionNumber - 1);
+  if (!fit) return null;
+  return {
+    fit,
+    complementIndex: fit.verdict === 'add' ? toIndex(numbers.complement, fit.complements.length) : null,
+    reductionIndex: fit.verdict === 'reduce' ? toIndex(numbers.reduction, fit.reductions.length) : null,
+  };
 }
 
 const lowerFirst = (text: string) => (text ? text[0].toLowerCase() + text.slice(1) : text);

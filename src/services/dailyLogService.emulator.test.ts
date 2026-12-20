@@ -7,7 +7,7 @@ import { signInAnonymously, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, terminate } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { Meal } from '../types';
-import { addMealToDailyLog, removeMealFromDailyLog, updateMealInDailyLog } from './dailyLogService';
+import { addMealToDailyLog, markSlotSkipped, removeMealFromDailyLog, updateMealInDailyLog } from './dailyLogService';
 
 // jest.mock factories can't use imports
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -211,5 +211,32 @@ describe('firestore.rules', () => {
     await expect(addMealToDailyLog(ownerUid, date, meal('intruder'))).rejects.toMatchObject({ code: 'permission-denied' });
     await expect(removeMealFromDailyLog(ownerUid, date, 'a')).rejects.toMatchObject({ code: 'permission-denied' });
     await expect(updateMealInDailyLog(ownerUid, date, 'a', { slot: 'dinner' })).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+});
+
+describe('markSlotSkipped', () => {
+  // The test above leaves another user signed in: write as whoever is signed in now
+  beforeAll(() => {
+    uid = auth.currentUser!.uid;
+  });
+
+  it('creates the day with the slot skipped and nothing eaten', async () => {
+    const date = nextDate();
+    await markSlotSkipped(uid, date, 'breakfast');
+    expect(await readLog(date)).toMatchObject({ id: date, userId: uid, meals: [], skippedSlots: ['breakfast'], macros: { calories: 0, protein: 0, carbs: 0, fats: 0 } });
+  });
+
+  it('adds to an existing day once, keeps its meals and marks the advice as old', async () => {
+    const date = nextDate();
+    await addMealToDailyLog(uid, date, meal('a', 350));
+    await setDoc(doc(db, `users/${uid}/dailyLogs`, date), { aiAdviceUpdatedAt: Date.now() }, { merge: true });
+    await markSlotSkipped(uid, date, 'breakfast');
+    await markSlotSkipped(uid, date, 'lunch');
+    await markSlotSkipped(uid, date, 'breakfast');
+
+    const log = await readLog(date);
+    expect(log.skippedSlots).toEqual(['breakfast', 'lunch']);
+    expect(log.meals).toEqual([meal('a', 350)]);
+    expect(log.aiAdviceUpdatedAt).toBe(0);
   });
 });

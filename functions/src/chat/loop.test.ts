@@ -13,7 +13,7 @@ const start: Content[] = [{ role: 'user', parts: [{ text: '¿Qué ceno?' }] }];
 it('answers directly when the model asks for no tools', async () => {
   const generate = jest.fn(async () => text('  Tu opción 2.  '));
   const execute = jest.fn();
-  expect(await runToolLoop({ contents: start, generate, execute })).toEqual({ text: 'Tu opción 2.', calls: 1, toolCalls: [] });
+  expect(await runToolLoop({ contents: start, generate, execute })).toEqual({ text: 'Tu opción 2.', calls: 1, toolCalls: [], toolErrors: [], finishReasons: ['?'] });
   expect(generate).toHaveBeenCalledWith(start, true);
   expect(execute).not.toHaveBeenCalled();
 });
@@ -27,7 +27,13 @@ it("runs the tools in order and sends the model's content back as it came, with 
   });
 
   const result = await runToolLoop({ contents: start, generate, execute });
-  expect(result).toEqual({ text: 'Listo.', calls: 2, toolCalls: ['estimateMeal', 'proposeMealLog'] });
+  expect(result).toEqual({
+    text: 'Listo.',
+    calls: 2,
+    toolCalls: ['estimateMeal', 'proposeMealLog'],
+    toolErrors: [{ name: 'proposeMealLog', error: 'No tengo los macros' }],
+    finishReasons: ['?', '?'],
+  });
   expect(order).toEqual(['estimateMeal', 'proposeMealLog']);
   expect(execute).toHaveBeenNthCalledWith(1, 'estimateMeal', { n: 0 });
 
@@ -51,7 +57,7 @@ it('after 3 rounds of tools, a last call without tools forces the answer', async
   const execute = jest.fn(async () => ({ output: 'ok' }));
 
   const result = await runToolLoop({ contents: start, generate, execute });
-  expect(result).toEqual({ text: 'Con lo que tengo: tu opción 1.', calls: MAX_TOOL_ROUNDS + 1, toolCalls: Array(MAX_TOOL_ROUNDS).fill('getDaySummary') });
+  expect(result).toMatchObject({ text: 'Con lo que tengo: tu opción 1.', calls: MAX_TOOL_ROUNDS + 1, toolCalls: Array(MAX_TOOL_ROUNDS).fill('getDaySummary') });
   expect(generate.mock.calls.map(([, allowTools]) => allowTools)).toEqual([true, true, true, false]);
 });
 
@@ -59,8 +65,18 @@ it("if the forced answer still asks for tools, they don't run: its text is the a
   const generate = jest.fn(async () => ({ ...calls('getTraining'), text: 'Hoy toca pierna.' }));
   const execute = jest.fn(async () => ({ output: 'ok' }));
   const result = await runToolLoop({ contents: start, maxRounds: 0, generate, execute });
-  expect(result).toEqual({ text: 'Hoy toca pierna.', calls: 1, toolCalls: [] });
+  expect(result).toMatchObject({ text: 'Hoy toca pierna.', calls: 1, toolCalls: [] });
   expect(execute).not.toHaveBeenCalled();
+});
+
+it('if the last call gives no text, the answer is the text the model wrote next to its tool calls', async () => {
+  // Gemini sometimes writes the whole answer in the same turn as the proposal, then has nothing left to say
+  const generate = jest
+    .fn<Promise<ModelTurn>, [Content[], boolean]>()
+    .mockResolvedValueOnce({ ...calls('proposePlanOption'), text: 'Haz tu opción 3. Te la dejé lista.', finishReason: 'STOP' })
+    .mockResolvedValueOnce({ text: '  ', functionCalls: [], finishReason: 'STOP' });
+  const result = await runToolLoop({ contents: start, generate, execute: async () => ({ output: 'Propuesta lista' }) });
+  expect(result).toMatchObject({ text: 'Haz tu opción 3. Te la dejé lista.', finishReasons: ['STOP', 'STOP'], toolErrors: [] });
 });
 
 it('without the model content (an older SDK answer), rebuilds the turn from the calls', async () => {

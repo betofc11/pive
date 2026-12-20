@@ -9,7 +9,7 @@ import { weekdayLabel } from "../../shared/dates";
 import type { IngredientWithMacros } from "../../shared/ingredients";
 import { isMacros } from "../../shared/macros";
 import type { PlanOptionLike } from "../../shared/meals/plan";
-import { buildMealFromFit, type PlanOptionFit } from "../../shared/meals/planFit";
+import { buildMealFromFit, choosePlanFit, type PlanOptionFit } from "../../shared/meals/planFit";
 import type { PlannedSlot } from "../../shared/meals/slots";
 import type { CoachMemory } from "../../shared/memory/memory";
 
@@ -20,13 +20,14 @@ Escribe un consejo sumamente corto, de máximo 2 frases, sobre la PRÓXIMA comid
 2. Si hay plan para esa comida, recomienda UNA de sus opciones y, si le hace falta, UN complemento o UNA reducción de los que vienen debajo de ella. Di las cantidades tal como vienen.
 3. Usa solo las cantidades del contexto: no sumes ni recalcules nada.
 4. Si la comida está marcada como ligera, recomienda algo ligero con proteína y verduras. Nunca que se la salte.
-5. Si una comida anterior quedó sin registrar, no asumas que no la comió: si importa, pregúntale en pocas palabras.
+5. Si una comida anterior quedó SIN CONFIRMAR, no asumas que no la comió ni compenses por ella: si importa, pregúntale en pocas palabras (tiene botones para contestar).
 6. Si no quedan comidas pendientes, cierra el día con algo breve (hidratación, descanso) sin recomendar más comida.
 7. Habla de nutrición, alimentos y energía. No menciones peso, grasa corporal ni masa muscular.
+8. Si una comida se saltó y hay que compensar, recomienda solo lo que viene en el contexto: nunca que recupere todo el día en una comida.
 
 # Respuesta
 - text: el consejo.
-- optionIndex: el número de la opción del plan que recomiendas (Opción 1 → 1), o null si no recomiendas ninguna.
+- optionIndex: el número de la opción del plan que recomiendas, tal como aparece en el contexto (Opción 3 → 3), o null si no recomiendas ninguna.
 - complementIndex: el número del complemento de esa opción que recomiendas, o null.
 - reductionIndex: el número de la reducción de esa opción que recomiendas, o null.`;
 
@@ -62,7 +63,7 @@ export function prepareDayAdvice(input: {
   if (!state) return null;
   const memory = input.memory?.enabled ? input.memory : null;
   const next = state.statuses.next;
-  const { fits, options } = next ? planFitsForSlot(state, next, memory) : { fits: null, options: [] };
+  const { fits, options, carried } = next ? planFitsForSlot(state, next, memory) : { fits: null, options: [], carried: null };
 
   const ingredientsByOption = Object.fromEntries(options.map((option, i) => [i, describeIngredients(option)]));
   const dayContext = formatDayContext({
@@ -71,6 +72,7 @@ export function prepareDayAdvice(input: {
     statuses: state.statuses,
     dayMeals: state.dayMeals,
     nextSlotFits: fits,
+    nextSlotCarried: carried,
     ingredientsByOption,
   });
   const userContext = formatUserContext({ profile: input.profile, memory, nowMs: input.nowMs });
@@ -84,13 +86,9 @@ export interface AdviceChoice {
   reductionIndex: number | null;
 }
 
-/** A 1-based number from the model as a 0-based index into a list of `length`, or null if it's out of range. */
-const toIndex = (value: unknown, length: number): number | null =>
-  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= length ? value - 1 : null;
-
 /**
- * The model's answer, validated: indexes out of range become null, and only the kind of adjustment the option
- * needs is kept (a complement if it falls short, a reduction if it goes over).
+ * The model's answer, validated (choosePlanFit): the option by its number in the plan, and only the adjustment the
+ * option needs. Numbers that aren't in the context become null.
  */
 export function parseAdviceChoice(raw: string | undefined, fits: PlanOptionFit[] | null): AdviceChoice {
   let data: Record<string, unknown> = {};
@@ -103,11 +101,8 @@ export function parseAdviceChoice(raw: string | undefined, fits: PlanOptionFit[]
   }
 
   const text = typeof data.text === "string" ? data.text.trim() : "";
-  const optionIndex = fits ? toIndex(data.optionIndex, fits.length) : null;
-  const fit = optionIndex === null || !fits ? null : fits[optionIndex];
-  const complementIndex = fit && fit.verdict === "add" ? toIndex(data.complementIndex, fit.complements.length) : null;
-  const reductionIndex = fit && fit.verdict === "reduce" ? toIndex(data.reductionIndex, fit.reductions.length) : null;
-  return { text, fit, complementIndex, reductionIndex };
+  const choice = choosePlanFit(fits, { option: data.optionIndex, complement: data.complementIndex, reduction: data.reductionIndex });
+  return { text, fit: choice?.fit ?? null, complementIndex: choice?.complementIndex ?? null, reductionIndex: choice?.reductionIndex ?? null };
 }
 
 const cleanIngredient = (i: IngredientWithMacros): IngredientWithMacros => ({

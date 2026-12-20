@@ -12,6 +12,8 @@ const detailOf = (s: SlotStatus): string => {
       return `${formatNum(s.consumed.calories)} kcal`;
     case 'missed':
       return 'Sin registrar';
+    case 'skipped':
+      return 'No la comiste';
     default:
       if (s.light) return 'Ligera';
       return `~${formatNum(s.budget?.calories ?? 0)} kcal`;
@@ -24,6 +26,8 @@ const a11yStateOf = (s: SlotStatus): string => {
       return 'registrada';
     case 'missed':
       return 'sin registrar, ya pasó su horario';
+    case 'skipped':
+      return 'no la comiste';
     case 'next':
       return 'la próxima';
     default:

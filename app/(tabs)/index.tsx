@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, ScrollView, Pressable, TouchableOpacity, Animat
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../src/hooks/useAuth';
 import { getPiveAdvice } from '../../src/services/geminiService';
-import { addMealToDailyLog, removeMealFromDailyLog, updateMealInDailyLog } from '../../src/services/dailyLogService';
+import { addMealToDailyLog, markSlotSkipped, removeMealFromDailyLog, updateMealInDailyLog } from '../../src/services/dailyLogService';
 import { saveMealToHealthKit } from '../../src/services/healthKitService';
 import { Utensils, Wheat, Droplets, Leaf, Check, Timer, Sparkles, ArrowRight, Plus, RefreshCw, MessageCircle } from 'lucide-react-native';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
@@ -21,7 +21,8 @@ import Svg, { Circle } from 'react-native-svg';
 import { useHeaderScroll } from './_layout';
 import { useLatestChatSession } from '../../src/hooks/useChatSession';
 import { useTrainedToday } from '../../src/hooks/useTrainedToday';
-import { chatShortcuts, type ChatShortcut } from '../../src/lib/chat';
+import { chatShortcuts, type ChatShortcut, unconfirmedMeal } from '../../src/lib/chat';
+import { MissedMealPrompt } from '../../src/components/chat/MissedMealPrompt';
 import { isSessionActive } from '../../functions/src/shared/chat';
 
 // How often the dashboard checks whether the next meal changed (a slot's window passed): only then, or when the
@@ -223,6 +224,8 @@ export default function Dashboard() {
     dailyLog?.macros?.carbs,
     dailyLog?.macros?.fats,
     dailyLog?.meals?.length,
+    // "No lo comí" changes what the next meal makes up for
+    dailyLog?.skippedSlots?.length,
     selectedDate,
     profile?.macroGoals?.protein,
     profile?.macroGoals?.carbs,
@@ -338,6 +341,13 @@ export default function Dashboard() {
     router.push({ pathname: '/chat', params });
   };
   const sendShortcut = (shortcut: ChatShortcut) => openChat({ q: shortcut.message, qa: shortcut.id });
+  // A meal whose time passed with nothing logged: ask instead of assuming it wasn't eaten
+  const missedMeal = isToday ? unconfirmedMeal(dayStatuses) : null;
+  const skipMissedMeal = async () => {
+    if (!user || !missedMeal) return;
+    await markSlotSkipped(user.uid, selectedDate, missedMeal.slot);
+    Haptics.selectionAsync().catch(() => {});
+  };
 
   const handleChangeSlot = async (meal: Meal, slot: MealSlot) => {
     if (!user) return;
@@ -508,6 +518,14 @@ export default function Dashboard() {
               </Text>
             </View>
           </Pressable>
+        )}
+
+        {missedMeal && (
+          <MissedMealPrompt
+            meal={missedMeal}
+            onAte={() => openChat({ q: missedMeal.ateMessage, qa: 'ate_missed' })}
+            onSkipped={skipMissedMeal}
+          />
         )}
 
         {isToday && (

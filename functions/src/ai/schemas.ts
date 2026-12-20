@@ -22,7 +22,7 @@ export const ADVICE_SCHEMA: Schema = {
     optionIndex: {
       type: Type.INTEGER,
       nullable: true,
-      description: "Número de la opción del plan que recomiendas, tal como aparece en el contexto (Opción 1 → 1). null si no recomiendas una opción del plan.",
+      description: "Número de la opción del plan que recomiendas, tal como aparece en el contexto (Opción 3 → 3). null si no recomiendas una opción del plan.",
     },
     complementIndex: {
       type: Type.INTEGER,

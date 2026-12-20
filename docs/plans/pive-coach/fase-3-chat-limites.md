@@ -141,6 +141,7 @@ El `uid` **siempre sale del token**, nunca de los argumentos.
 | `getDaySummary` | `date?` | Texto de `formatDayContext` sin las opciones | `computeSlotStatuses` |
 | `getPlanOptions` | `slot` | Opciones ajustadas para ese tiempo (formato de diseno §3.8) | `fitPlanOptions` + `avoidedFoods` |
 | `estimateMeal` | `description` | Ingredientes, macros, supuestos y tiempo sugerido | La lógica de `analizarImagenComida` (solo texto) + `suggestMealSlot` |
+| `proposePlanOption` | `{ slot, option, complement?, reduction? }` | Crea una `MealProposal` pendiente con una opción del plan, por su número en el plan. La arma el código. *Se agregó después de la primera prueba real (ver la bitácora)* | `choosePlanFit` + `buildMealFromFit` |
 | `proposeMealLog` | `{ name, slot, ingredients }` | Crea una `MealProposal` pendiente. Los macros los suma el código | `mealMacrosFromIngredients` |
 | `getTraining` | `date?` | El día del plan de entreno y los entrenos completados | `workoutPlan`, `workoutHistory` |
 

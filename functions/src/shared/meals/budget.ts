@@ -5,7 +5,7 @@ import { isMacros, type Macros, roundMacros, subtractMacros, sumMacros, ZERO_MAC
 import type { DayStructure } from './dayStructure';
 import { hasSlotWindowPassed, isPlannedSlot, type MealSlot, type PlannedSlot } from './slots';
 
-export type SlotState = 'logged' | 'next' | 'pending' | 'missed';
+export type SlotState = 'logged' | 'next' | 'pending' | 'missed' | 'skipped';
 
 export interface SlotStatus {
   slot: PlannedSlot;
@@ -24,8 +24,9 @@ export interface SlotStatus {
  * budget(slot) = what's left of the day × weight(slot) / sum of the weights of the slots still to come,
  * for kcal and for each macro. Every number comes rounded to whole kcal and grams.
  *
- * - A slot with meals is `logged`. A slot without meals whose window passed (today only) is `missed`:
- *   it gets no budget, so Pive asks instead of assuming. The first of the rest is `next`.
+ * - A slot with meals is `logged`. A slot without meals the user said they didn't eat is `skipped`. A slot
+ *   without meals whose window passed (today only) is `missed`: unconfirmed, so Pive asks instead of assuming.
+ *   Neither gets a budget. The first of the rest is `next`.
  * - Meals in `extra`, or in a slot the structure doesn't have, count in `extras`: they use up the day but
  *   don't reserve anything.
  */
@@ -37,6 +38,8 @@ export function computeSlotStatuses(input: {
   structure: DayStructure;
   goals: Macros;
   meals: Array<{ slot: MealSlot; macros: Macros }>;
+  /** Slots the user said they didn't eat (dailyLogs.skippedSlots). Logging a meal there wins */
+  skipped?: readonly unknown[];
 }): { slots: SlotStatus[]; remaining: Macros; extras: Macros; next: PlannedSlot | null } {
   const { structure } = input;
   const goals = isMacros(input.goals) ? input.goals : ZERO_MACROS;
@@ -57,6 +60,7 @@ export function computeSlotStatuses(input: {
 
   const states: SlotState[] = structure.slots.map((s) => {
     if (bySlot.has(s.slot)) return 'logged';
+    if (input.skipped?.includes(s.slot)) return 'skipped';
     if (input.isToday && nowMin !== null && hasSlotWindowPassed(s.window, nowMin)) return 'missed';
     return 'pending';
   });

@@ -123,3 +123,37 @@ export function proposalsOf(message: ChatMessage, proposals: MealProposal[]): Me
 
 /** A reply as plain text: the model sometimes marks bold with ** even when asked not to */
 export const displayText = (text: string) => text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^\s*[*•]\s+/gm, '- ');
+
+const ATE_QUESTION: Record<PlannedSlot, string> = {
+  breakfast: '¿Desayunaste?',
+  morning_snack: '¿Comiste tu merienda de la mañana?',
+  lunch: '¿Almorzaste?',
+  afternoon_snack: '¿Comiste tu merienda de la tarde?',
+  dinner: '¿Cenaste?',
+};
+
+const ATE_MESSAGE: Record<PlannedSlot, string> = {
+  breakfast: 'Sí desayuné, pero no lo registré',
+  morning_snack: 'Sí comí mi merienda de la mañana, pero no la registré',
+  lunch: 'Sí almorcé, pero no lo registré',
+  afternoon_snack: 'Sí comí mi merienda de la tarde, pero no la registré',
+  dinner: 'Sí cené, pero no lo registré',
+};
+
+export interface UnconfirmedMeal {
+  slot: PlannedSlot;
+  /** "¿Desayunaste?" */
+  question: string;
+  /** What "Sí, lo comí" sends to the chat */
+  ateMessage: string;
+}
+
+/**
+ * The latest slot whose time passed with nothing logged and no answer yet (`missed`): Pive asks about it instead
+ * of assuming it wasn't eaten. Null if there's none.
+ */
+export function unconfirmedMeal(statuses: { slots: SlotStatus[] } | null | undefined): UnconfirmedMeal | null {
+  const missed = (statuses?.slots ?? []).filter((s) => s.state === 'missed');
+  const latest = missed[missed.length - 1];
+  return latest ? { slot: latest.slot, question: ATE_QUESTION[latest.slot], ateMessage: ATE_MESSAGE[latest.slot] } : null;
+}

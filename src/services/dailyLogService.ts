@@ -1,6 +1,7 @@
 import { doc, runTransaction } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DailyLog, Meal } from '../types';
+import type { PlannedSlot } from '../../functions/src/shared/meals/slots';
 
 type Macros = Meal['macros'];
 
@@ -89,4 +90,32 @@ export const removeMealFromDailyLog = (uid: string, date: string, mealId: string
       macros: applyMacros(log.macros, meal.macros, -1),
       meals: log.meals.filter((m) => m.id !== mealId),
     });
+  });
+
+/**
+ * The user said they didn't eat a slot ("No lo comí"): Pive stops asking about it and the next meal makes up for
+ * it. The advice is marked old in the same transaction, so it's written again with the new day.
+ */
+export const markSlotSkipped = (uid: string, date: string, slot: PlannedSlot) =>
+  runTransaction(db, async (tx) => {
+    const logRef = getLogRef(uid, date);
+    const snap = await tx.get(logRef);
+    if (snap.exists()) {
+      const log = snap.data() as DailyLog;
+      const skipped = log.skippedSlots ?? [];
+      if (skipped.includes(slot)) return;
+      tx.update(logRef, { skippedSlots: [...skipped, slot], aiAdviceUpdatedAt: 0 });
+    } else {
+      const expireAt = new Date();
+      expireAt.setDate(expireAt.getDate() + TTL_DAYS);
+      tx.set(logRef, {
+        id: date,
+        userId: uid,
+        date: new Date().toISOString(),
+        macros: applyMacros(undefined, undefined, 1),
+        meals: [],
+        skippedSlots: [slot],
+        expireAt,
+      });
+    }
   });

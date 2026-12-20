@@ -61,6 +61,14 @@ describe('fitPlanOptions', () => {
     expect(result.complements[0].grams).toBe(50);
   });
 
+  it('the foods of this slot’s plan options go before the rest of the plan’s', () => {
+    const [result] = fitPlanOptions({ options: [riceAndBeef], budget: lunchBudget, planFoods, slotFoodNames: ['Queso tierno'], complements: COMPLEMENTS });
+    expect(result.complements.slice(0, 2).map((c) => [c.name, c.fromPlan])).toEqual([
+      ['Queso tierno', true],
+      ['Pechuga de pollo', true],
+    ]);
+  });
+
   it('within ±10% kcal and ±5 g of protein: as it is', () => {
     const [result] = fit([chickenAndPotato], m(380, 42, 30, 8));
     expect(result).toMatchObject({ verdict: 'as_is', complements: [], reductions: [] });

@@ -110,7 +110,7 @@ export interface WorkoutPlanAnalysis {
 // Chat with Pive (since phase 3)
 
 /** The shortcuts of the advice card: the app sends the text and this, so Pive knows where it came from */
-export const CHAT_QUICK_ACTIONS = ['ate_out', 'next_meal', 'protein', 'trained'] as const;
+export const CHAT_QUICK_ACTIONS = ['ate_out', 'next_meal', 'protein', 'trained', 'ate_missed'] as const;
 export type ChatQuickAction = (typeof CHAT_QUICK_ACTIONS)[number];
 
 /** chatPive request */

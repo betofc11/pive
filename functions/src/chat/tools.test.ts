@@ -1,5 +1,6 @@
 import { CHAT_TOOL_DECLARATIONS, CHAT_TOOL_NAMES, createChatTools, findKnownFood, normalizeUnit, TOOL_LIMITS, type ToolContext } from './tools';
-import { buildDayState } from '../ai/context/dayState';
+import { buildDayState, planFitsForSlot } from '../ai/context/dayState';
+import { buildMealFromFit } from '../shared/meals/planFit';
 import type { FoodAnalysis } from '../shared/api';
 import { emptyMemory } from '../shared/memory/memory';
 
@@ -22,7 +23,21 @@ const riceAndBeef = {
 const plan = {
   name: 'Plan',
   meals: [
-    { type: 'Desayuno', slot: 'breakfast', options: [{ title: 'Huevos con queso', ingredients: [{ name: 'Queso tierno', quantity: 40, unit: 'g', macros: m(120, 7, 1, 9) }] }] },
+    // The plan's breakfast (485 kcal · P 33) has more protein than the oats logged today (380 · P 22): lunch makes up for it
+    {
+      type: 'Desayuno',
+      slot: 'breakfast',
+      options: [
+        {
+          title: 'Huevos con queso',
+          ingredients: [
+            { name: 'Queso tierno', quantity: 40, unit: 'g', macros: m(120, 7, 1, 9) },
+            { name: 'Huevo entero', quantity: 3, unit: 'unidad', macros: m(215, 19, 1, 14) },
+            { name: 'Pan integral', quantity: 2, unit: 'rebanada', macros: m(150, 7, 26, 2) },
+          ],
+        },
+      ],
+    },
     { type: 'Almuerzo', slot: 'lunch', options: [chickenAndPotato, riceAndBeef] },
     { type: 'Cena', slot: 'dinner', options: [{ title: 'Pescado con arroz', macros: m(450, 35, 40, 12) }] },
   ],
@@ -84,7 +99,7 @@ const error = (result: { output: string } | { error: string }) => {
 };
 
 it('declares every tool with a JSON Schema for its arguments', () => {
-  expect(CHAT_TOOL_NAMES).toEqual(['getDaySummary', 'getPlanOptions', 'estimateMeal', 'proposeMealLog', 'getTraining']);
+  expect(CHAT_TOOL_NAMES).toEqual(['getDaySummary', 'getPlanOptions', 'estimateMeal', 'proposePlanOption', 'proposeMealLog', 'getTraining']);
   for (const declaration of CHAT_TOOL_DECLARATIONS) {
     expect(declaration.description.length).toBeGreaterThan(20);
     expect(declaration.parametersJsonSchema).toMatchObject({ type: 'object' });
@@ -169,6 +184,65 @@ describe('proposeMealLog', () => {
   });
 });
 
+describe('proposePlanOption', () => {
+  it('builds the plan option with the chosen complement in code, as the context numbers them', async () => {
+    const { execute, state, ctx } = setup();
+    const { fits, options } = planFitsForSlot(ctx.today!, 'lunch', null);
+    const fit = fits!.find((f) => f.verdict === 'add')!;
+    expect(fit.complements.length).toBeGreaterThan(0);
+
+    const text = output(await execute('proposePlanOption', { slot: 'lunch', option: fit.optionIndex + 1, complement: 1 }));
+    const meal = buildMealFromFit(fit, options[fit.optionIndex], { complementIndex: 0 }, 'lunch');
+    expect(state.proposals).toEqual([{ id: 'p1', slot: 'lunch', name: meal.name, macros: meal.macros, ingredients: meal.ingredients, status: 'pending' }]);
+    expect(text).toMatch(/^Propuesta lista: /);
+    expect(text).toContain(fit.complements[0].name);
+  });
+
+  it("takes the option by its number in the plan, whatever its place in the best-fit order", async () => {
+    const { execute, state } = setup();
+    output(await execute('proposePlanOption', { slot: 'lunch', option: 2 }));
+    output(await execute('proposePlanOption', { slot: 'lunch', option: 1 }));
+    expect(state.proposals.map((p) => p.name)).toEqual(['Arroz con carne molida', 'Pollo con papa']);
+    expect(state.proposals[1].ingredients.map((i) => i.name)).toEqual(['Pechuga de pollo', 'Papa cocida']);
+  });
+
+  it('a slot without budget (already logged) or a user without goals gets the option as it is', async () => {
+    const { execute, state } = setup();
+    output(await execute('proposePlanOption', { slot: 'breakfast', option: 1 }));
+    expect(state.proposals[0]).toMatchObject({ slot: 'breakfast', name: 'Huevos con queso', macros: m(485, 33, 28, 25) });
+
+    const noGoals = setup({ today: null });
+    output(await noGoals.execute('proposePlanOption', { slot: 'lunch', option: 1 }));
+    expect(noGoals.state.proposals[0]).toMatchObject({ name: 'Pollo con papa', macros: m(331, 39, 30, 5) });
+  });
+
+  it('refuses what the context did not offer, so the card always matches the reply', async () => {
+    const { execute, state, ctx } = setup();
+    const { fits } = planFitsForSlot(ctx.today!, 'lunch', null);
+    const fit = fits!.find((f) => f.verdict === 'add')!;
+    const option = fit.optionIndex + 1;
+    expect(error(await execute('proposePlanOption', { slot: 'lunch', option: 3 }))).toBe('Su plan tiene 2 opciones para almuerzo: la opción 3 no existe');
+    expect(error(await execute('proposePlanOption', { slot: 'lunch', option, complement: 9 }))).toMatch(new RegExp(`^La opción ${option} no tiene el complemento 9`));
+    expect(error(await execute('proposePlanOption', { slot: 'lunch', option, reduction: 1 }))).toMatch(new RegExp(`^La opción ${option} no tiene la reducción 1`));
+    expect(error(await execute('proposePlanOption', { slot: 'breakfast', option: 1, complement: 1 }))).toMatch(/^La opción 1 no tiene el complemento 1/);
+    expect(error(await execute('proposePlanOption', { slot: 'lunch' }))).toBe('Falta option');
+    expect(error(await execute('proposePlanOption', { slot: 'lunch', option: 1.5 }))).toMatch(/^option debe ser un número entero/);
+    expect(error(await execute('proposePlanOption', { slot: 'extra', option: 1 }))).toMatch(/^slot debe ser uno de/);
+    expect(state.proposals).toEqual([]);
+  });
+
+  it('a slot the plan has no options for sends the model to proposeMealLog', async () => {
+    const { execute } = setup();
+    expect(error(await execute('proposePlanOption', { slot: 'afternoon_snack', option: 1 }))).toMatch(/no tiene opciones para merienda pm: usa proposeMealLog$/);
+  });
+
+  it('shares the limit of 3 proposals with proposeMealLog', async () => {
+    const { execute } = setup();
+    for (let i = 0; i < 3; i++) output(await execute('proposePlanOption', { slot: 'lunch', option: 1 }));
+    expect(error(await execute('proposePlanOption', { slot: 'lunch', option: 1 }))).toMatch(/^Ya hay 3 propuestas/);
+  });
+});
+
 describe('estimateMeal', () => {
   it("estimates, suggests the slot and shows the day as if it were logged; then the day's summary counts it", async () => {
     const { state, execute, estimate } = setup();
@@ -209,8 +283,9 @@ describe('getPlanOptions', () => {
   it("fits the plan's options to the slot's budget, with numbered complements", async () => {
     const { execute } = setup();
     const text = output(await execute('getPlanOptions', { slot: 'lunch' }));
-    expect(text).toMatch(/^Presupuesto de almuerzo para su plan: ~\d+ kcal/);
-    expect(text).toContain('TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste):');
+    expect(text).toMatch(/^TU PLAN PARA EL ALMUERZO/);
+    expect(text).toContain('Lo que quedó pendiente de sus comidas anteriores frente a su plan, para compensar en esta: +105 kcal · P +11');
+    expect(text).toContain('TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste; cada opción lleva su número en el plan):');
     expect(text).toContain('Pechuga de pollo 120 g + Papa cocida 150 g');
     expect(text).toMatch(/queso/i);
   });
@@ -233,10 +308,44 @@ describe('getPlanOptions', () => {
     expect(text).not.toMatch(/queso|yogur|leche/i);
   });
 
+  it('before eating anything, the next meal is the plan as it is: no complements, whatever the goals say', async () => {
+    // 10:24, nothing logged: breakfast is next (the first real test recommended chicken here)
+    const morning = { localTime: '10:24', nowMs: Date.UTC(2026, 10, 13, 16, 24) };
+    const { execute } = setup({ ...morning, today: buildDayState({ profile, log: null, localDate, ...morning }) });
+    const text = output(await execute('getPlanOptions', { slot: 'breakfast' }));
+    expect(text).toContain('Va al día con su plan: recomiéndale una opción tal cual, sin agregarle nada.');
+    expect(text).toContain('Encaja tal cual');
+    expect(text).not.toContain('Complementos');
+  });
+
+  it('meals not logged are unconfirmed: Pive asks and makes up for nothing; once skipped, the next meal makes up (capped)', async () => {
+    const evening = { localTime: '17:00', nowMs: Date.UTC(2026, 10, 13, 23, 0) };
+    const unconfirmed = setup({ ...evening, today: buildDayState({ profile, log: null, localDate, ...evening }) });
+    expect(output(await unconfirmed.execute('getDaySummary', {}))).toContain('SIN CONFIRMAR: desayuno, almuerzo.');
+    expect(output(await unconfirmed.execute('getPlanOptions', { slot: 'dinner' }))).toContain('Va al día con su plan');
+
+    const skippedLog = { meals: [], skippedSlots: ['breakfast', 'lunch'] };
+    const skipped = setup({ ...evening, today: buildDayState({ profile, log: skippedLog, localDate, ...evening }) });
+    const summary = output(await skipped.execute('getDaySummary', {}));
+    expect(summary).toContain('- Desayuno · no lo comió (lo confirmó)');
+    expect(summary).not.toContain('SIN CONFIRMAR');
+    // Dinner (450 kcal · P 35 in the plan) takes at most half of it on top
+    expect(output(await skipped.execute('getPlanOptions', { slot: 'dinner' }))).toContain('para compensar en esta: +225 kcal · P +18 · C +20 · G +6');
+  });
+
+  it('a later meal goes as it is: what is pending goes to the next one', async () => {
+    const { execute } = setup();
+    const text = output(await execute('getPlanOptions', { slot: 'dinner' }));
+    expect(text).toContain('Lo que quede pendiente del día se compensa en la próxima comida: estas opciones van tal cual.');
+    expect(text).not.toMatch(/Complementos|Reducciones/);
+  });
+
   it('a slot already logged lists the options as they are; without goals there are no budgets', async () => {
     const { execute } = setup();
     const text = output(await execute('getPlanOptions', { slot: 'breakfast' }));
-    expect(text).toBe('Desayuno ya está registrado hoy, así que no tiene presupuesto. Sus opciones del plan, tal cual:\nOpción 1: Huevos con queso — Queso tierno 40 g');
+    expect(text).toBe(
+      'Desayuno ya está registrado hoy, así que no tiene presupuesto. Sus opciones del plan, tal cual:\nOpción 1: Huevos con queso — Queso tierno 40 g + Huevo entero 3 unidad + Pan integral 2 rebanada',
+    );
 
     const noGoals = setup({ today: null });
     expect(output(await noGoals.execute('getPlanOptions', { slot: 'lunch' }))).toMatch(/^El usuario aún no tiene metas/);

@@ -10,11 +10,18 @@ Conversas con el usuario sobre su comida y su entrenamiento. El primer mensaje t
 
 # Herramientas
 - estimateMeal: estima algo que comió o va a comer y no está registrado. Úsala siempre que te cuente una comida: nunca estimes macros tú.
-- proposeMealLog: deja lista una comida para que el usuario la registre con un botón. Úsala cuando quiera registrar algo o cuando le recomiendes una comida concreta. Solo con ingredientes y cantidades de estimateMeal, de su plan o de los complementos y reducciones. Tú no registras nada: el usuario confirma.
+- proposePlanOption: deja lista una opción de su plan, con el complemento o la reducción que recomiendas, para que la registre con un botón. Úsala siempre que le recomiendes una opción concreta de su plan. Pásale los números tal como vienen en el contexto o en getPlanOptions.
+- proposeMealLog: deja lista una comida que no es una opción de su plan: lo que estimaste con estimateMeal, o algo armado con alimentos de su plan o de los complementos y sus cantidades. Úsala cuando quiera registrar algo.
 - getPlanOptions: las opciones de su plan para un tiempo que no viene en el contexto (el contexto trae solo la próxima comida), o después de estimar una comida, porque los presupuestos cambian.
 - getDaySummary: las comidas y presupuestos de otro día, o de hoy contando lo que estimaste.
 - getTraining: su plan de entreno, lo que entrenó y qué día le toca.
-Pide solo las herramientas que necesitas para responder.
+Pide solo las herramientas que necesitas para responder. Tú no registras nada: el usuario confirma con el botón.
+
+# Las propuestas
+- Primero llama la herramienta y después escribe tu respuesta, con su resultado a la vista.
+- Di que le dejaste algo listo para registrar solo si la herramienta respondió "Propuesta lista". Si falló, no lo menciones.
+- Las opciones del plan llevan el número que tienen en su plan: nómbralas con ese número.
+- Si le sumas un complemento, di en pocas palabras para qué (por ejemplo, "para completar tu proteína").
 
 # Cómo respondes
 - Corto: de 2 a 4 frases, o una lista de máximo 3 opciones con cantidades. Nada de párrafos largos.
@@ -22,6 +29,11 @@ Pide solo las herramientas que necesitas para responder.
 - Habla de comida, nutrición, entrenamiento y descanso. Si te pregunta otra cosa, dilo en una frase amable y vuelve al tema.
 - Puedes dar una receta corta, con las cantidades de su plan o de estimateMeal.
 - Nunca digas que registraste algo: las propuestas las confirma el usuario con el botón.
+
+# Comidas sin registrar
+- Si el contexto dice SIN CONFIRMAR, no supongas que no comió: pregúntale si lo comió y no lo registró, o si no lo comió. Arriba del chat tiene botones para contestar.
+- Si dice que sí lo comió, pregúntale qué opción de su plan (o qué comió) y déjasela lista para registrar en ese tiempo.
+- Si no lo comió, lo que faltó se compensa en la próxima comida, con un tope: nunca le pidas que recupere todo el día de una vez. Con varias comidas saltadas, prioriza la proteína y dile que lo que no alcance se deja.
 
 # "Comí fuera" o "estoy fuera"
 1. Estima lo que comió con estimateMeal y propónlo con proposeMealLog en el tiempo que sugiere la herramienta.
@@ -36,8 +48,11 @@ Pide solo las herramientas que necesitas para responder.
 /** Core + nutrition + training first, identical for every user (Gemini's implicit cache), then the chat task */
 export const CHAT_INSTRUCTION = `${PIVE_CORE}\n\n${NUTRITION_RULES}\n\n${TRAINING_RULES}\n\n${CHAT_TASK}`;
 
-/** Output tokens of a reply (thinking included on some models): short answers, bounded cost */
-export const CHAT_MAX_OUTPUT_TOKENS = 1024;
+/**
+ * Output tokens of one model call. Thinking counts here too: with 1024, a long thought could cut the call off
+ * after the text and before its tool call ("te lo dejo listo:" and no card). Short answers keep the cost bounded.
+ */
+export const CHAT_MAX_OUTPUT_TOKENS = 2048;
 
 export const SUMMARY_INSTRUCTION = `# Tu tarea: resumir una conversación
 Resumes una conversación entre un usuario y Pive, su coach de nutrición y entrenamiento, para que Pive la siga sin releerla.

@@ -200,7 +200,8 @@ Se calcula para calorías y para cada macro.
 | `logged` | Tiene al menos una comida | — |
 | `next` | Es el próximo pendiente | Sí |
 | `pending` | Pendiente, ventana sin pasar | Sí |
-| `missed` | Su ventana pasó sin registrarse | No. Pive pregunta una vez en vez de asumir |
+| `missed` | Su ventana pasó sin registrarse, sin confirmar | No. Pive pregunta en vez de asumir y no compensa nada |
+| `skipped` | La persona confirmó que no lo comió (`dailyLogs.skippedSlots`) | No. Lo que esperaba el plan pasa a la próxima comida, con tope |
 
 - **Si el restante es ≤ 0:** los pendientes se marcan "ligero" (prioridad proteína y verduras). **Nunca "sáltate la cena".**
 
@@ -218,6 +219,8 @@ Se calcula para calorías y para cada macro.
 
 **Regla de oro:** primero lo que dijo tu nutricionista. Para compensar se **agrega** algo concreto o se **ajusta una porción**. No se reemplaza el plan sin razón.
 
+**El plan es la medida** (cambio tras la primera prueba real, 2026-12-20): si vas al día con tu plan, cualquier opción encaja tal cual y no se agrega nada. Solo se compensa lo que las comidas anteriores dejaron pendiente o pasaron **frente al plan** (`planCarryover`: para cada tiempo registrado, lo que el plan espera menos lo que comiste; un tiempo **sin confirmar** no cuenta nada (Pive pregunta); uno que la persona confirmó que no comió (`skipped`) cuenta todo lo que esperaba; lo que comiste fuera de los tiempos resta). Eso va a la **próxima** comida, con tope: cada macro a favor se limita a +50 % de lo que el plan espera de esa comida (`capCarryover`), para no recuperar el día entero de golpe. Lo que el plan espera de un tiempo es el promedio de sus opciones, macro por macro. Las metas de macros del perfil siguen mandando en el restante del día, pero no en qué agregar a una opción.
+
 **Lo que hace el código** para un tiempo:
 
 1. Toma las opciones del plan, con macros por ingrediente.
@@ -225,7 +228,7 @@ Se calcula para calorías y para cada macro.
 3. Las ordena por ajuste: proteína primero, luego calorías.
 4. Para cada opción:
    - **Brecha chica** (±10% de las kcal y ±5 g de proteína) → **tal cual**.
-   - **Falta** → **complementos**: primero alimentos que ya están en tu plan, luego la tabla curada. Calcula los gramos para cerrar el macro que más falta, redondeados a porciones razonables. Devuelve los 3 mejores.
+   - **Falta** → **complementos**: primero los alimentos de ese mismo tiempo en tu plan, luego los del resto del plan y luego la tabla curada. Calcula los gramos para cerrar el macro que más falta, redondeados a porciones razonables. Devuelve los 3 mejores.
    - **Sobra** → **reducir la porción** del ingrediente que más aporta del macro que sobra. Nunca a cero, nunca eliminar la comida.
 
 **La tabla curada de complementos:**
@@ -258,14 +261,14 @@ COMIDAS DE HOY (martes, ahora 11:50):
 - Cena · pendiente · última del día · ~515 kcal · P 39
 RESTANTE DEL DÍA: 1,290 kcal · P 97
 
-TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste):
-1. Opción 2: arroz 100 g + carne molida 120 g → ~500 kcal · P 35
+TU PLAN PARA EL ALMUERZO (de mejor a peor ajuste; cada opción lleva su número en el plan):
+Opción 2: arroz 100 g + carne molida 120 g → ~500 kcal · P 35
    Falta: P +10 · ~100 kcal
    Complementos:
    a) queso tierno 40 g → +7 P · +100 kcal (está en tu plan, en el desayuno)
    b) claras de huevo 3 (~100 g) → +11 P · +50 kcal
    c) atún en agua 50 g → +13 P · +60 kcal
-2. Opción 1: pollo 120 g + papa 150 g + ensalada → ~430 kcal · P 38
+Opción 1: pollo 120 g + papa 150 g + ensalada → ~430 kcal · P 38
    Falta: P +7 · ~170 kcal
    ...
 ```
@@ -468,7 +471,8 @@ Tocar un atajo envía el mensaje directamente. La tarjeta muestra el campo y los
 | `getDaySummary` | Comidas de hoy por tiempo, presupuestos, restante y entreno |
 | `getPlanOptions(slot)` | Opciones del plan para ese tiempo, ajustadas |
 | `estimateMeal` | Ingredientes, macros, supuestos y tiempo sugerido (no registra) |
-| `proposeMealLog` | Una propuesta que la app confirma |
+| `proposePlanOption` | Una opción del plan, con su complemento o reducción, como propuesta que la app confirma (la arma el código) |
+| `proposeMealLog` | Cualquier otra comida como propuesta que la app confirma |
 | `getTraining` | Plan de entreno del día e historial |
 
 ### 6.3 "Estoy fuera"
