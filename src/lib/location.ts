@@ -3,6 +3,13 @@ import type { UserLocation } from '../types';
 
 export type Coords = { lat: number; lng: number };
 
+/**
+ * Location is built but turned off for now (decided on 2026-12-20, see the Pive Coach plan): no notice, no profile
+ * section and no automatic refresh. Turning it on also needs the `resolverUbicacion` export in `functions/src/index.ts`
+ * and the GEOCODING_API_KEY secret. The time zone is still saved: it needs no permission.
+ */
+export const LOCATION_ENABLED = false;
+
 /** Automatic location is refreshed when it's older than this */
 export const AUTO_REFRESH_MS = 6 * 60 * 60 * 1000;
 /** "Ahora no" postpones the notice this long */

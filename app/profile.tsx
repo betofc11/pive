@@ -12,6 +12,7 @@ import { PersonalInfoSection } from '../src/components/profile/PersonalInfoSecti
 import { MealStructureSection } from '../src/components/profile/MealStructureSection';
 import { MemorySection } from '../src/components/profile/MemorySection';
 import { LocationSection } from '../src/components/profile/LocationSection';
+import { LOCATION_ENABLED } from '../src/lib/location';
 import { AppleHealthSection } from '../src/components/profile/AppleHealthSection';
 import { ActivityHistory } from '../src/components/profile/ActivityHistory';
 import { useActivityHistory } from '../src/hooks/useActivityHistory';
@@ -76,7 +77,7 @@ export default function ProfileScreen() {
 
         <MealStructureSection uid={user?.uid} profile={profile} />
 
-        <LocationSection uid={user?.uid} profile={profile} />
+        {LOCATION_ENABLED && <LocationSection uid={user?.uid} profile={profile} />}
 
         <MemorySection uid={user?.uid} />
 
