@@ -3,7 +3,7 @@
 // reduces ONE portion. Every quantity is calculated here; the model only picks among these and writes.
 // Shared by the app and the Cloud Functions: pure TypeScript, no imports from npm, React Native or Node.
 import { type IngredientWithMacros, mealMacrosFromIngredients, rescaleIngredient } from '../ingredients';
-import { isMacros, type Macros, roundMacros, scaleMacros, subtractMacros, sumMacros } from '../macros';
+import { isMacros, type Macros, roundMacros, scaleMacros, subtractMacros, sumMacros, ZERO_MACROS } from '../macros';
 import type { Complement } from './complements';
 import { optionMacros, type PlanOptionLike } from './plan';
 import type { MealSlot } from './slots';
@@ -258,6 +258,9 @@ function reductionsFor(option: PlanOptionLike, gap: Macros, proteinShort: boolea
 
 /**
  * Each option of a slot against its budget, best fit first (protein weighs double, then kcal).
+ * With `carried` instead of a budget, each option's budget is the option itself plus what earlier meals left
+ * pending against the plan (planCarryover): on a day that follows the plan every option fits as it is, and the
+ * options keep the plan's order.
  * - Within tolerance → `as_is`.
  * - Over on kcal → `reduce`: smaller portions of the ingredient that gives the most of what's over.
  * - Short on protein or kcal → `add`: up to 3 complements, never one the option already has: the foods of this
@@ -266,7 +269,10 @@ function reductionsFor(option: PlanOptionLike, gap: Macros, proteinShort: boolea
  */
 export function fitPlanOptions(input: {
   options: PlanOptionLike[];
-  budget: Macros;
+  /** One budget for every option. Ignored when `carried` is given */
+  budget?: Macros;
+  /** What earlier meals left pending (+) or went over (−) against the plan, for this slot */
+  carried?: Macros;
   planFoods: IngredientWithMacros[];
   /** The names of the foods in this slot's plan options: offered before the rest of the plan's */
   slotFoodNames?: string[];
@@ -274,20 +280,22 @@ export function fitPlanOptions(input: {
   /** Foods the user avoids or is allergic to (phase 2 fills it from the memory) */
   excludeFoods?: string[];
 }): PlanOptionFit[] {
-  const budget = roundMacros(input.budget);
+  const carried = input.carried ? roundMacros(input.carried) : null;
+  const sharedBudget = roundMacros(input.budget ?? ZERO_MACROS);
   const candidates = buildCandidates({
     planFoods: input.planFoods,
     slotFoodNames: input.slotFoodNames ?? [],
     complements: input.complements,
     excludeFoods: input.excludeFoods ?? [],
   });
-  const kcalTolerance = FIT.asIsKcalTolerance * Math.max(0, budget.calories);
 
   const fits: Array<PlanOptionFit & { score: number }> = [];
   input.options.forEach((option, optionIndex) => {
     const raw = optionMacros(option);
     if (!raw) return;
     const macros = roundMacros(raw);
+    const budget = carried ? sumMacros([macros, carried]) : sharedBudget;
+    const kcalTolerance = FIT.asIsKcalTolerance * Math.max(0, budget.calories);
     const gap = subtractMacros(budget, macros);
     const over = gap.calories < -kcalTolerance;
     const proteinShort = gap.protein > FIT.asIsProteinToleranceG;

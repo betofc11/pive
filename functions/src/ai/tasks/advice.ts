@@ -62,7 +62,7 @@ export function prepareDayAdvice(input: {
   if (!state) return null;
   const memory = input.memory?.enabled ? input.memory : null;
   const next = state.statuses.next;
-  const { fits, options } = next ? planFitsForSlot(state, next, memory) : { fits: null, options: [] };
+  const { fits, options, carried } = next ? planFitsForSlot(state, next, memory) : { fits: null, options: [], carried: null };
 
   const ingredientsByOption = Object.fromEntries(options.map((option, i) => [i, describeIngredients(option)]));
   const dayContext = formatDayContext({
@@ -71,6 +71,7 @@ export function prepareDayAdvice(input: {
     statuses: state.statuses,
     dayMeals: state.dayMeals,
     nextSlotFits: fits,
+    nextSlotCarried: carried,
     ingredientsByOption,
   });
   const userContext = formatUserContext({ profile: input.profile, memory, nowMs: input.nowMs });

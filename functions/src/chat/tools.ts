@@ -12,7 +12,7 @@ import { type IngredientWithMacros, mealMacrosFromIngredients, rescaleIngredient
 import { isMacros, type Macros, roundMacros, scaleMacros } from "../shared/macros";
 import { COMPLEMENTS } from "../shared/meals/complements";
 import { optionMacros, type PlanLike, planCategoriesForSlot } from "../shared/meals/plan";
-import { buildMealFromFit, choosePlanFit, foodTokens, type PlanOptionFit } from "../shared/meals/planFit";
+import { buildMealFromFit, choosePlanFit, foodTokens } from "../shared/meals/planFit";
 import { isMealSlot, isPlannedSlot, MEAL_SLOT_LABELS, MEAL_SLOTS, type MealSlot, PLANNED_SLOTS, suggestMealSlot } from "../shared/meals/slots";
 import type { CoachMemory } from "../shared/memory/memory";
 
@@ -194,7 +194,7 @@ const getDaySummary: ChatTool = {
 
 const getPlanOptions: ChatTool = {
   description:
-    "Las opciones del plan nutricional para un tiempo de comida, ajustadas a su presupuesto de hoy, con complementos o reducciones numerados y sus cantidades.",
+    "Las opciones del plan nutricional para un tiempo de comida. Si es la próxima comida, con lo que quedó pendiente de las anteriores frente a su plan, como complementos o reducciones numerados y sus cantidades.",
   parameters: {
     type: "object",
     properties: { slot: { type: "string", enum: [...PLANNED_SLOTS], description: "El tiempo de comida" } },
@@ -204,12 +204,12 @@ const getPlanOptions: ChatTool = {
     if (!isPlannedSlot(args.slot)) throw new Error(`slot debe ser uno de: ${PLANNED_SLOTS.join(", ")}`);
     const day = currentDay(ctx, state);
     if (!day) return NO_GOALS;
-    const { fits, options, budget } = planFitsForSlot(day, args.slot, ctx.memory);
+    const { fits, options, carried } = planFitsForSlot(day, args.slot, ctx.memory);
     const ingredientsByOption = Object.fromEntries(options.map((o, i) => [i, describeIngredients(o)]));
     if (options.length === 0) return formatSlotPlan(args.slot, null).join("\n");
 
     const status = day.statuses.slots.find((s) => s.slot === args.slot);
-    if (!budget || !fits) {
+    if (!fits) {
       const why = status?.state === "logged" ? "ya está registrado hoy" : status ? "ya pasó su horario" : "no está en sus tiempos de hoy";
       const lines = [`${MEAL_SLOT_LABELS[args.slot]} ${why}, así que no tiene presupuesto. Sus opciones del plan, tal cual:`];
       options.forEach((o, i) => {
@@ -218,8 +218,9 @@ const getPlanOptions: ChatTool = {
       });
       return lines.join("\n");
     }
-    const header = `Presupuesto de ${MEAL_SLOT_LABELS[args.slot].toLowerCase()} para su plan: ~${formatMacrosShort(budget)}`;
-    return [header, ...formatSlotPlan(args.slot, fits as PlanOptionFit[], ingredientsByOption)].join("\n");
+    if (day.statuses.next === args.slot) return formatSlotPlan(args.slot, fits, ingredientsByOption, carried).join("\n");
+    const [header, ...rest] = formatSlotPlan(args.slot, fits, ingredientsByOption);
+    return [header, "Lo que quede pendiente del día se compensa en la próxima comida: estas opciones van tal cual.", ...rest].join("\n");
   },
 };
 

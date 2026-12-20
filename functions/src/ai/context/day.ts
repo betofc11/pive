@@ -2,6 +2,7 @@
 // Pure (no SDK imports), so the root Jest can test it. Every number comes calculated: the model doesn't do math.
 import type { Macros } from "../../shared/macros";
 import type { computeSlotStatuses, SlotStatus } from "../../shared/meals/budget";
+import { isOnPlan } from "../../shared/meals/carryover";
 import type { PlanOptionFit } from "../../shared/meals/planFit";
 import { MEAL_SLOT_LABELS, type MealSlot, type PlannedSlot } from "../../shared/meals/slots";
 
@@ -48,7 +49,7 @@ function formatSlot(status: SlotStatus, meals: Array<{ time: string; name: strin
 /** "Opción 3" is the plan's third option, as the user sees it in their plan */
 function formatFit(fit: PlanOptionFit, ingredients?: string): string[] {
   const lines = [`Opción ${fit.optionIndex + 1}: ${fit.title}${ingredients ? ` — ${ingredients}` : ""} → ${formatMacrosShort(fit.macros)}`];
-  const gap = `brecha (presupuesto − opción): ${formatSigned(fit.gap)}`;
+  const gap = `brecha (lo que necesita − opción): ${formatSigned(fit.gap)}`;
   if (fit.verdict === "as_is") {
     lines.push(`  Encaja tal cual (${gap}).`);
   } else if (fit.verdict === "add") {
@@ -88,12 +89,26 @@ function formatFit(fit: PlanOptionFit, ingredients?: string): string[] {
  * number in the plan (what the user sees in their plan) and its complements or reductions, numbered from 1.
  * `fits` null: no plan for the slot; empty: options without macros.
  */
-export function formatSlotPlan(slot: PlannedSlot, fits: PlanOptionFit[] | null, ingredientsByOption?: Record<number, string>): string[] {
+export function formatSlotPlan(
+  slot: PlannedSlot,
+  fits: PlanOptionFit[] | null,
+  ingredientsByOption?: Record<number, string>,
+  /** What earlier meals left pending against the plan (planFitsForSlot) */
+  carried?: Macros | null,
+): string[] {
   if (fits === null) return [`SIN PLAN PARA ${WITH_ARTICLE[slot]}: recomienda algo general que respete su presupuesto.`];
   if (fits.length === 0) {
     return [`TU PLAN PARA ${WITH_ARTICLE[slot]}: sus opciones no tienen macros para calcular; recomienda algo general que respete su presupuesto.`];
   }
   const lines = [`TU PLAN PARA ${WITH_ARTICLE[slot]} (de mejor a peor ajuste; cada opción lleva su número en el plan):`];
+  if (carried) {
+    const mealKcal = Math.max(...fits.map((f) => f.macros.calories));
+    lines.push(
+      isOnPlan(carried, mealKcal)
+        ? "Va al día con su plan: recomiéndale una opción tal cual, sin agregarle nada."
+        : `Lo que quedó pendiente de sus comidas anteriores frente a su plan, para compensar en esta: ${formatSigned(carried)} (negativo = se pasó).`,
+    );
+  }
   for (const fit of fits) lines.push(...formatFit(fit, ingredientsByOption?.[fit.optionIndex]));
   return lines;
 }
@@ -111,6 +126,8 @@ export function formatDayContext(input: {
   dayMeals: Array<{ slot: MealSlot; time: string; name: string; macros: Macros }>;
   /** null if the plan has nothing for that slot (or there's no plan); undefined to leave the plan out */
   nextSlotFits?: PlanOptionFit[] | null;
+  /** What earlier meals left pending against the plan, for the next slot (planFitsForSlot) */
+  nextSlotCarried?: Macros | null;
   ingredientsByOption?: Record<number, string>;
   /** "COMIDAS DE HOY" by default; another day's summary says its own date */
   title?: string;
@@ -136,6 +153,6 @@ export function formatDayContext(input: {
   const next = statuses.next;
   lines.push("");
   if (!next) lines.push("No quedan tiempos pendientes hoy.");
-  else lines.push(...formatSlotPlan(next, nextSlotFits, input.ingredientsByOption));
+  else lines.push(...formatSlotPlan(next, nextSlotFits, input.ingredientsByOption, input.nextSlotCarried));
   return lines.join("\n");
 }

@@ -5,7 +5,8 @@ import { formatLocationContext } from "./location";
 import { formatMemoryContext } from "./memory";
 import { isoToLocalClock, utcOffsetFromLocalClock } from "../../shared/dates";
 import type { UserLocation } from "../../shared/location";
-import { isMacros, type Macros, scaleMacros } from "../../shared/macros";
+import { isMacros, type Macros, roundMacros, scaleMacros, ZERO_MACROS } from "../../shared/macros";
+import { planCarryover } from "../../shared/meals/carryover";
 import { computeSlotStatuses } from "../../shared/meals/budget";
 import { COMPLEMENTS } from "../../shared/meals/complements";
 import { type DayStructure, resolveDayStructure } from "../../shared/meals/dayStructure";
@@ -88,33 +89,39 @@ export interface SlotPlanFits {
   fits: PlanOptionFit[] | null;
   /** The options those fits refer to (by fit.optionIndex) */
   options: PlanOptionLike[];
-  /** The budget the options were fitted to (the main category's share), or null if the slot has none */
-  budget: Macros | null;
+  /**
+   * What earlier meals left pending (+) or went over (−) against the plan, as this slot's main category takes it.
+   * Only the next slot makes up for the day; the later ones get zero. Null if the slot has no fits.
+   */
+  carried: Macros | null;
 }
 
 /**
- * How the plan's options for `slot` fit its budget. With two plan categories in the slot (Cena and Snack nocturno),
- * the main one with its share of the budget. A slot without a budget (logged or missed) has no fits, but its
- * options still come back. The memory's avoided foods never show up as complements.
+ * How the plan's options for `slot` fit the day. The plan is the measure (diseno §3.7, after the first real test):
+ * on a day that follows it, every option fits as it is; what earlier meals left pending or went over against the
+ * plan (planCarryover) goes to the next slot, as a complement or a smaller portion. With two plan categories in
+ * the slot (Cena and Snack nocturno), the main one with its share. A slot already logged or missed has no fits,
+ * but its options still come back. The memory's avoided foods never show up as complements.
  */
 export function planFitsForSlot(state: DayState, slot: PlannedSlot, memory: CoachMemory | null | undefined): SlotPlanFits {
   const categories = planCategoriesForSlot(state.plan, slot);
   const [main] = categories;
-  if (!main) return { fits: null, options: [], budget: null };
+  if (!main) return { fits: null, options: [], carried: null };
   const options = main.category.options ?? [];
-  const slotBudget = state.statuses.slots.find((s) => s.slot === slot)?.budget ?? null;
-  if (!slotBudget) return { fits: null, options, budget: null };
+  const status = state.statuses.slots.find((s) => s.slot === slot);
+  if (!status || (status.state !== "next" && status.state !== "pending")) return { fits: null, options, carried: null };
 
-  const budget = scaleMacros(slotBudget, main.share);
+  const owed = status.state === "next" ? planCarryover({ plan: state.plan, slots: state.statuses.slots, extras: state.statuses.extras }) : null;
+  const carried = roundMacros(scaleMacros(owed ?? ZERO_MACROS, main.share));
   const fits = fitPlanOptions({
     options,
-    budget,
+    carried,
     planFoods: planFoods(state.plan),
     slotFoodNames: planFoods({ meals: categories.map((c) => c.category) }).map((f) => f.name),
     complements: COMPLEMENTS,
     excludeFoods: memory?.enabled ? avoidedFoods(memory) : [],
   });
-  return { fits, options, budget };
+  return { fits, options, carried };
 }
 
 /** "Pechuga de pollo 120 g + Papa cocida 150 g" */
