@@ -31,16 +31,6 @@ export interface AdviceResponse {
   proposal: AdviceProposal | null;
 }
 
-/** TODO(fase-3): quitar ruta vieja. obtenerConsejoPive request before phase 1. Response: { advice: string } */
-export interface LegacyAdviceRequest {
-  dailyMacros: Macros;
-  goals: Macros;
-  /** `time` is the local HH:mm */
-  meals: { name: string; time: string; macros: Macros }[];
-  currentTime: string;
-  localDate: string;
-}
-
 /** analizarImagenComida response */
 export interface FoodAnalysis {
   name: string;
