@@ -344,7 +344,7 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
 
-### 2026-12-20 · Fase 3 · Ajustes tras la primera prueba real
+### 2026-12-20 · Fase 3 · Ajustes tras la primera prueba real · PR [#20](https://github.com/betofc11/pive/pull/20)
 - **Qué pasó:** con "¿Qué desayuno?", Pive recomendó el omelette como "Opción 1" (en el plan es la 3), le sumó 30 g de pechuga de pollo y dijo "aquí te lo dejo listo para que lo registres", pero no salió la tarjeta.
 - **Causas:**
   - **El número:** el contexto numeraba las opciones por su lugar en el orden de ajuste, no por su número en el plan. El diseño (§3.8) ya pedía el número del plan.
