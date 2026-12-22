@@ -14,7 +14,7 @@
 - **Composición corporal**: peso, % de grasa y masa muscular con gráficas de evolución. Se pueden cargar a mano o desde la foto/PDF de un reporte (con la fecha del reporte, si la trae).
 - **Récords de fuerza**: tus máximos organizados por grupo muscular.
 - **Coach**: sube tu rutina y la IA la organiza en días y ejercicios, con nombres en español y una búsqueda en YouTube por ejercicio, más una sesión de entrenamiento activa para ir marcando lo que haces.
-- **Apple Health** (iOS): sincroniza comidas y métricas corporales.
+- **Apple Health** (solo en la app nativa de iOS; en la PWA no existe): guarda tus comidas y métricas corporales, y lee peso, % de grasa, masa magra y entrenamientos (con la distancia al correr). De los entrenamientos solo importa las carreras a tu historial: la primera vez con el botón "Importar actividad" del perfil y después al abrir la app.
 
 ## 🛠️ Stack
 

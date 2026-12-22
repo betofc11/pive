@@ -72,7 +72,17 @@ export function mapHealthKitWorkout(sample: HealthKitWorkoutLike): CompletedWork
 npm run lint && npx tsc --noEmit && npx tsc --noEmit -p functions && npm test && npm run build
 ```
 
-**Manual** (en un iPhone con la build nativa): conceder el permiso, importar y ver las carreras en el historial.
+### Qué probar en el iPhone
+
+Con la build nativa instalada (`npm run ios -- --device` en una Mac con Xcode, o EAS):
+
+1. **Permiso:** en Perfil → Apple Health, "Conectar". La hoja de Salud pide leer entrenamientos y distancia, además de lo de antes.
+2. **Primera importación:** "Importar actividad" trae las carreras de los últimos 30 días. Compara una con la app Salud: distancia en km, tiempo sin pausas y hora.
+3. **Repetir:** toca el botón otra vez. No debe agregar nada.
+4. **Duplicado manual:** registra a mano una carrera de hoy parecida a una que esté en Salud y todavía no en Pive. Debe preguntar "¿Es la misma carrera?". Con "Es la misma" queda una sola y no vuelve a preguntar.
+5. **Automática:** corre (o agrega una carrera en Salud), cierra Pive y ábrela. Debe aparecer sola en el historial.
+6. **Sin permiso:** quita el permiso de entrenamientos en Ajustes e importa. Debe explicar dónde activarlo, sin error.
+7. **Chat:** pregunta "¿qué entrené esta semana?". Debe incluir las carreras importadas.
 
 ## Pasos del usuario
 
@@ -83,8 +93,9 @@ npm run lint && npx tsc --noEmit && npx tsc --noEmit -p functions && npm test &&
 
 ## Al terminar
 
-- [ ] `README.md` de la raíz: los permisos de Apple Health que se leen.
-- [ ] `docs/plans/pive-coach/README.md`: estado, PR y bitácora.
+- [x] `README.md` de la raíz: los permisos de Apple Health que se leen.
+- [x] `docs/plans/pive-coach/README.md`: estado y bitácora.
+- [ ] Probar en el iPhone (la lista de arriba) y marcar la fase como Hecha.
 
 ---
 
