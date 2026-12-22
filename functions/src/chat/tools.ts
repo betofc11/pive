@@ -444,7 +444,7 @@ const getTraining: ChatTool = {
         dayName: typeof w.dayName === "string" ? w.dayName : "Entreno",
         startedAt: typeof w.startedAt === "number" ? w.startedAt : 0,
         finishedAt: typeof w.finishedAt === "number" ? w.finishedAt : 0,
-        manual: w.source === "manual",
+        source: w.source,
         exercises: Array.isArray(w.exercises) ? (w.exercises as Array<Record<string, unknown>>) : [],
         // Since phase 4; older workouts count their exercises
         summary: w.summary && typeof w.summary === "object" ? (w.summary as WorkoutSummary) : null,
@@ -458,7 +458,7 @@ const getTraining: ChatTool = {
         : `${w.exercises.filter((e) => e?.done).length}/${w.exercises.length} ejercicios`;
       const minutes = w.startedAt > 0 && w.finishedAt > w.startedAt ? Math.max(1, Math.round((w.finishedAt - w.startedAt) / 60_000)) : null;
       const at = isoToLocalClock(new Date(w.finishedAt).toISOString(), offset);
-      const details = [w.manual ? `registrada a mano, ${at}` : `terminó ${at}`, minutes ? `${minutes} min` : "", done].filter(Boolean);
+      const details = [w.source === "manual" ? `registrada a mano, ${at}` : w.source === "healthkit" ? `de Apple Health, terminó ${at}` : `terminó ${at}`, minutes ? `${minutes} min` : "", done].filter(Boolean);
       return `${w.dayName} (${details.join(", ")})`;
     };
 
@@ -481,8 +481,8 @@ const getTraining: ChatTool = {
     const localDay = (ms: number) => weekdayLabel(new Date(ms + offsetMs).toISOString().slice(0, 10));
     lines.push(`ÚLTIMOS 7 DÍAS: ${lastWeek.length} entrenos${lastWeek.length ? ` (${lastWeek.map((w) => `${w.dayName} el ${localDay(w.finishedAt)}`).join(", ")})` : ""}`);
 
-    // A manual activity isn't a day of the plan
-    const last = workouts.filter((w) => !w.manual).at(-1);
+    // A manual or imported activity isn't a day of the plan
+    const last = workouts.filter((w) => w.source !== "manual" && w.source !== "healthkit").at(-1);
     const lastIndex = last ? days.findIndex((d) => d.name === last.dayName) : -1;
     if (lastIndex >= 0) lines.push(`SIGUIENTE DÍA DEL PLAN (después del último que hizo): ${days[(lastIndex + 1) % days.length].name}`);
 
