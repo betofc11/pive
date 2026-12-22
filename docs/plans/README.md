@@ -6,7 +6,7 @@ Cada plan vive en su propia carpeta, `docs/plans/<slug>/`, y todas siguen la mis
 
 | Plan | Carpeta | Estado | De qué trata |
 |---|---|---|---|
-| Pive Coach | [`pive-coach/`](pive-coach/README.md) | En curso (fases 0 a 3 hechas, con la ubicación pospuesta; sigue la fase 4) | Chat con Pive, comidas por tiempo con el plan nutricional como base, memoria, ubicación, límites listos para premium y rutinas híbridas |
+| Pive Coach | [`pive-coach/`](pive-coach/README.md) | En curso (fases 0 a 4 hechas, con la ubicación pospuesta; la 5 está escrita y falta probarla en un iPhone) | Chat con Pive, comidas por tiempo con el plan nutricional como base, memoria, ubicación, límites listos para premium y rutinas híbridas |
 
 Estados posibles: **Propuesto**, **En curso**, **Pausado** (con el motivo), **Terminado**.
 
