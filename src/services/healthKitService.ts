@@ -1,5 +1,11 @@
 import { NativeModules, Platform } from 'react-native';
 import AppleHealthKit, { HealthKitPermissions } from 'react-native-health';
+import {
+  type HealthKitWorkoutLike,
+  type ImportedWorkout,
+  mapHealthKitWorkout,
+  mergeHealthKitSamples,
+} from '../../functions/src/shared/workouts/healthkit';
 
 const permissions = {
   permissions: {
@@ -7,6 +13,8 @@ const permissions = {
       AppleHealthKit.Constants.Permissions.Weight,
       AppleHealthKit.Constants.Permissions.BodyFatPercentage,
       AppleHealthKit.Constants.Permissions.LeanBodyMass,
+      AppleHealthKit.Constants.Permissions.Workout,
+      AppleHealthKit.Constants.Permissions.DistanceWalkingRunning,
     ],
     write: [
       AppleHealthKit.Constants.Permissions.Weight,
@@ -299,4 +307,32 @@ export const getLatestMetricsFromHealthKit = async (): Promise<HealthKitLatestMe
     console.warn('[HealthKit] Error getting latest metrics:', error);
     throw error;
   }
+};
+
+/**
+ * Reads the runs since `since` from HealthKit, as history entries. Throws if HealthKit isn't available or both
+ * readings fail. If the user denied reading workouts it gives [] (Apple doesn't tell).
+ */
+export const importWorkoutsFromHealthKit = async (since: Date): Promise<ImportedWorkout[]> => {
+  if (Platform.OS !== 'ios') return [];
+
+  const initialized = await initHealthKit();
+  const hk = getHealthKit();
+  if (!initialized || !hk) throw new Error('HealthKit initialization failed');
+
+  const options: any = { startDate: since.toISOString(), endDate: new Date().toISOString() };
+  // One reading is enough to import, so a failure only counts if both fail
+  const [samples, anchored] = await Promise.all([
+    new Promise<HealthKitWorkoutLike[] | null>((resolve) => {
+      hk.getSamples({ ...options, type: 'Workout' }, (err: any, results: any) => resolve(err || !Array.isArray(results) ? null : results));
+    }),
+    new Promise<HealthKitWorkoutLike[] | null>((resolve) => {
+      hk.getAnchoredWorkouts(options, (err: any, results: any) => resolve(err || !Array.isArray(results?.data) ? null : results.data));
+    }),
+  ]);
+  if (!samples && !anchored) throw new Error('Could not read workouts from HealthKit');
+
+  return mergeHealthKitSamples(samples ?? [], anchored ?? [])
+    .map(mapHealthKitWorkout)
+    .filter((w): w is ImportedWorkout => w !== null);
 };

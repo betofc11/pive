@@ -1,6 +1,12 @@
-import { BodyMetricsHistory, CompletedWorkout, StrengthRecord, UserProfile } from '../types';
+import { BodyMetricsHistory, CompletedWorkout, StrengthRecord, UserProfile, WorkoutSource } from '../types';
 import { formatNum } from './utils';
 import { formatWorkoutSummary } from '../../functions/src/shared/workouts/types';
+
+const WORKOUT_TITLES: Record<WorkoutSource, string> = {
+  app: 'Entrenamiento Completado',
+  manual: 'Actividad Registrada',
+  healthkit: 'Actividad Importada',
+};
 
 export type ActivityType = 'metrics' | 'record' | 'workout' | 'nutritionPlan' | 'workoutPlan';
 
@@ -59,7 +65,7 @@ export function buildActivityItems(
     ...workouts.map((workout): ActivityItem => ({
       id: `workout-${workout.id}`,
       type: 'workout',
-      title: `${workout.source === 'manual' ? 'Actividad Registrada' : 'Entrenamiento Completado'} · ${workout.dayName}`,
+      title: `${WORKOUT_TITLES[workout.source ?? 'app']} · ${workout.dayName}`,
       timestamp: workout.finishedAt,
       detail: workoutDetail(workout),
     })),

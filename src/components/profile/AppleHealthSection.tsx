@@ -1,22 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, Platform } from 'react-native';
-import { Heart, Download, RefreshCw } from 'lucide-react-native';
+import { Activity, Heart, Download, RefreshCw } from 'lucide-react-native';
 import { Alert } from '../../lib/alert';
 import { Theme } from '../../theme';
 import { BodyMetrics } from '../../types';
 import { initHealthKit } from '../../services/healthKitService';
+import { syncHealthWorkouts } from '../../hooks/useHealthWorkoutSync';
+import { importResultMessage } from '../../lib/healthWorkouts';
 import { HealthImportModal } from './HealthImportModal';
 import { sectionStyles } from './sectionStyles';
 
 interface AppleHealthSectionProps {
   uid?: string;
   currentMetrics?: BodyMetrics;
+  /** Last import of runs; missing if there was none */
+  workoutsImportedAt?: number;
 }
 
-/** Apple Health connection status, (re)connect and import of the latest measurements. iOS only. */
-export function AppleHealthSection({ uid, currentMetrics }: AppleHealthSectionProps) {
+/** Apple Health connection status, (re)connect, and import of the latest measurements and the runs. iOS only. */
+export function AppleHealthSection({ uid, currentMetrics, workoutsImportedAt }: AppleHealthSectionProps) {
   const [isHealthConnected, setIsHealthConnected] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importingWorkouts, setImportingWorkouts] = useState(false);
 
   // Check HealthKit connection on mount
   useEffect(() => {
@@ -53,6 +58,19 @@ export function AppleHealthSection({ uid, currentMetrics }: AppleHealthSectionPr
     }
   };
 
+  const handleImportWorkouts = async () => {
+    if (!uid || importingWorkouts) return;
+    setImportingWorkouts(true);
+    try {
+      const { saved, linked } = await syncHealthWorkouts(uid, workoutsImportedAt);
+      Alert.alert('Actividad de Apple Health', importResultMessage(saved, linked));
+    } catch (err) {
+      console.warn('[HealthKit] Error importing workouts:', err);
+      Alert.alert('No se pudo importar', 'No pudimos traer tu actividad de Apple Health. Revisa tu conexión e intenta de nuevo.');
+    }
+    setImportingWorkouts(false);
+  };
+
   return (
     <View style={sectionStyles.section}>
       <View style={sectionStyles.sectionTitleRow}>
@@ -79,29 +97,48 @@ export function AppleHealthSection({ uid, currentMetrics }: AppleHealthSectionPr
 
       <View style={sectionStyles.card}>
         <Text style={styles.healthDescription}>
-          Sincroniza automáticamente tus comidas y composición corporal con la app Salud de Apple.
+          Sincroniza automáticamente tus comidas y composición corporal con la app Salud de Apple, y trae tus carreras a tu historial.
         </Text>
         
         {isHealthConnected ? (
-          <View style={styles.healthButtonsRow}>
-            <TouchableOpacity 
-              style={[styles.healthButton, { flex: 1.2, marginTop: 0 }]}
-              onPress={() => setIsImportModalOpen(true)}
-              activeOpacity={0.8}
-            >
-              <Download size={16} color="#ffffff" />
-              <Text style={styles.healthButtonText}>Importar Datos</Text>
-            </TouchableOpacity>
+          <>
+            <View style={styles.healthButtonsRow}>
+              <TouchableOpacity 
+                style={[styles.healthButton, { flex: 1.2, marginTop: 0 }]}
+                onPress={() => setIsImportModalOpen(true)}
+                activeOpacity={0.8}
+              >
+                <Download size={16} color="#ffffff" />
+                <Text style={styles.healthButtonText}>Importar Datos</Text>
+              </TouchableOpacity>
             
-            <TouchableOpacity 
-              style={[styles.healthButtonSecondary, { flex: 1 }]}
-              onPress={handleConnectHealthKit}
+              <TouchableOpacity 
+                style={[styles.healthButtonSecondary, { flex: 1 }]}
+                onPress={handleConnectHealthKit}
+                activeOpacity={0.8}
+              >
+                <RefreshCw size={14} color={Theme.colors.onSurface} />
+                <Text style={styles.healthButtonSecondaryText}>Vincular</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={[styles.healthButtonSecondary, styles.importWorkoutsButton]}
+              onPress={handleImportWorkouts}
+              disabled={importingWorkouts}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Importar actividad"
+              accessibilityState={{ disabled: importingWorkouts, busy: importingWorkouts }}
             >
-              <RefreshCw size={14} color={Theme.colors.onSurface} />
-              <Text style={styles.healthButtonSecondaryText}>Vincular</Text>
+              <Activity size={16} color={Theme.colors.onSurface} />
+              <Text style={styles.healthButtonSecondaryText}>{importingWorkouts ? 'Importando...' : 'Importar actividad'}</Text>
             </TouchableOpacity>
-          </View>
+            <Text style={styles.healthNote}>
+              {workoutsImportedAt
+                ? 'Tus carreras nuevas se importan solas al abrir la app.'
+                : 'Trae tus carreras de los últimos 30 días. Después se importan solas al abrir la app.'}
+            </Text>
+          </>
         ) : (
           <TouchableOpacity 
             style={styles.healthButton}
@@ -188,6 +225,10 @@ const styles = StyleSheet.create({
     borderColor: Theme.colors.border,
     paddingVertical: 12,
     borderRadius: 99,
+  },
+  importWorkoutsButton: {
+    minHeight: 44,
+    marginTop: 12,
   },
   healthButtonSecondaryText: {
     fontFamily: Theme.fonts.bodyBold,

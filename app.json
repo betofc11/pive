@@ -67,7 +67,7 @@
       [
         "react-native-health",
         {
-          "healthSharePermission": "Pive necesita leer tus datos de salud (peso, grasa) para mantener tu progreso sincronizado.",
+          "healthSharePermission": "Pive necesita leer tus datos de salud (peso, grasa, masa magra) y tus entrenamientos (carreras, con su distancia y tiempo) para mantener tu progreso y tu historial al día.",
           "healthUpdatePermission": "Pive registrará tus comidas consumidas, peso, grasa corporal y masa magra en Apple Health.",
           "isClinicalDataEnabled": false
         }
