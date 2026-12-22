@@ -44,7 +44,7 @@ Si una fase es grande, puede ir en varios PRs (cada archivo sugiere cómo partir
 | 2 · Memoria + ubicación | `fase-2-memoria-ubicacion.md` | Hecha (falta desplegar). **Ubicación construida pero apagada** (pospuesta, ver abajo) | [#18](https://github.com/betofc11/pive/pull/18) | 0, 1 |
 | 3 · Chat + planes y límites | `fase-3-chat-limites.md` | Hecha (falta desplegar) | [#19](https://github.com/betofc11/pive/pull/19) | 1, 2 |
 | 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | Hecha (falta desplegar) | [#21](https://github.com/betofc11/pive/pull/21) | 0 (2 y 3 opcionales) |
-| 5 · Apple Health | `fase-5-apple-health.md` | Código hecho. **Falta probarla en un iPhone con una build nativa** (en la PWA no cambia nada) | — | 4 |
+| 5 · Apple Health | `fase-5-apple-health.md` | Código hecho. **Falta probarla en un iPhone con una build nativa** (en la PWA no cambia nada) | [#24](https://github.com/betofc11/pive/pull/24) | 4 |
 
 Estados posibles: **Pendiente**, **En curso**, **Hecha**, **Bloqueada** (con el motivo).
 
@@ -350,7 +350,7 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
 
-### 2026-12-22 · Fase 5 · Apple Health (código, sin probar en iPhone)
+### 2026-12-22 · Fase 5 · Apple Health (código, sin probar en iPhone) · PR [#24](https://github.com/betofc11/pive/pull/24)
 - **Decisión:** no hay build nativa de iOS (ni `eas.json`, ni `ios/`, ni proyecto en Expo). Se implementó igual, para probarla cuando exista. En la PWA no cambia nada.
 - **Qué se hizo:**
   - Permisos de lectura de entrenamientos y distancia, y el texto de `healthSharePermission`.
