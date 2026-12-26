@@ -409,6 +409,18 @@ it('getTraining: a hybrid plan, summaries and a manual run, which is not a day o
   expect(lines).toContain('SIGUIENTE DÍA DEL PLAN (después del último que hizo): Series');
 });
 
+it('getTraining: a run imported from Apple Health, which is not a day of the plan even with its name', async () => {
+  const days = ['Fuerza A', 'Carrera', 'Fuerza B'].map((name) => ({ name, blocks: [{ kind: 'mobility', durationMin: 10 }] }));
+  const { execute, loadWorkouts } = setup({ profile: { ...profile, workoutPlan: { name: 'Plan', days } } });
+  loadWorkouts.mockResolvedValue([
+    { dayName: 'Fuerza A', startedAt: Date.parse('2026-11-13T11:00:00Z'), finishedAt: Date.parse('2026-11-13T12:00:00Z'), source: 'app', exercises: [], summary: { strengthDone: 0, strengthTotal: 0, mobilityMin: 10 } },
+    { dayName: 'Carrera', startedAt: Date.parse('2026-11-13T12:00:00Z'), finishedAt: Date.parse('2026-11-13T12:30:00Z'), source: 'healthkit', externalId: 'x', exercises: [], summary: { strengthDone: 0, strengthTotal: 0, runKm: 5.2, runMin: 30 } },
+  ]);
+  const text = output(await execute('getTraining', {}));
+  expect(text).toContain('Carrera (de Apple Health, terminó 06:30, 30 min, 5.2 km)');
+  expect(text).toContain('SIGUIENTE DÍA DEL PLAN (después del último que hizo): Carrera');
+});
+
 it("getTraining: the plan, today's and the last week's workouts, and the next day of the plan", async () => {
   const at = (iso: string) => Date.parse(iso);
   const { execute, loadWorkouts } = setup({ profile: { ...profile, activeWorkoutSession: { dayName: 'Empuje' } } });

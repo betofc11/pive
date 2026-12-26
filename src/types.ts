@@ -38,6 +38,8 @@ export interface UserProfile {
   location?: UserLocation;
   /** IANA time zone of the device ("America/Costa_Rica"), updated when the app opens (since phase 2) */
   timeZone?: string;
+  /** Last import of runs from Apple Health (ms). Missing until the user imports them once (since phase 5) */
+  healthWorkoutsImportedAt?: number;
 }
 
 export interface BodyMetrics {
@@ -176,6 +178,6 @@ export interface CompletedWorkout {
   source?: WorkoutSource;
   blocks?: ActiveBlock[];
   summary?: WorkoutSummary;
-  /** The workout's id in the app it came from (phase 5: HealthKit), to import it once */
+  /** HealthKit's UUID, to import it once. A manual or app entry has it if the user said it's the same run */
   externalId?: string;
 }

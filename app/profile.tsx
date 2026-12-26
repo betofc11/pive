@@ -82,7 +82,7 @@ export default function ProfileScreen() {
         <MemorySection uid={user?.uid} />
 
         {Platform.OS === 'ios' && (
-          <AppleHealthSection uid={user?.uid} currentMetrics={profile?.bodyMetrics} />
+          <AppleHealthSection uid={user?.uid} currentMetrics={profile?.bodyMetrics} workoutsImportedAt={profile?.healthWorkoutsImportedAt} />
         )}
 
         <ActivityHistory items={activity} />

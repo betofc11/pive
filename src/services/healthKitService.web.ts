@@ -1,3 +1,5 @@
+import type { ImportedWorkout } from '../../functions/src/shared/workouts/healthkit';
+
 export interface HealthKitMetric {
   value: number;
   date: string;
@@ -36,4 +38,8 @@ export const saveMetricsToHealthKit = async (
 
 export const getLatestMetricsFromHealthKit = async (): Promise<HealthKitLatestMetrics> => {
   return {};
+};
+
+export const importWorkoutsFromHealthKit = async (since: Date): Promise<ImportedWorkout[]> => {
+  return [];
 };

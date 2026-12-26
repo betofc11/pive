@@ -44,7 +44,7 @@ Si una fase es grande, puede ir en varios PRs (cada archivo sugiere cómo partir
 | 2 · Memoria + ubicación | `fase-2-memoria-ubicacion.md` | Hecha (falta desplegar). **Ubicación construida pero apagada** (pospuesta, ver abajo) | [#18](https://github.com/betofc11/pive/pull/18) | 0, 1 |
 | 3 · Chat + planes y límites | `fase-3-chat-limites.md` | Hecha (falta desplegar) | [#19](https://github.com/betofc11/pive/pull/19) | 1, 2 |
 | 4 · Rutinas híbridas | `fase-4-rutinas-hibridas.md` | Hecha (falta desplegar) | [#21](https://github.com/betofc11/pive/pull/21) | 0 (2 y 3 opcionales) |
-| 5 · Apple Health | `fase-5-apple-health.md` | Pendiente (requiere app nativa) | — | 4 |
+| 5 · Apple Health | `fase-5-apple-health.md` | Código hecho. **Falta probarla en un iPhone con una build nativa** (en la PWA no cambia nada) | [#24](https://github.com/betofc11/pive/pull/24) | 4 |
 
 Estados posibles: **Pendiente**, **En curso**, **Hecha**, **Bloqueada** (con el motivo).
 
@@ -117,11 +117,13 @@ La fase 4 puede hacerse en paralelo a la 1–3. Si la fase 3 aún no está, la h
 | Generador en la app | `RoutineGenerator`, `DayBlocks`, `ActiveBlockCard`, `RunResultFields`, `ManualRunDialog`, `OptionChips`; `routineRequestFromForm`, `routineFormFromParams`, `routineSuggestionParams`; `generateRoutine` | `src/components/coach/`, `src/lib/routineForm.ts`, `src/services/geminiService.ts` | 4 |
 | Herramienta del chat | `openRoutineGenerator` → `ChatMessage.routineSuggestion` → botón "Abrir el generador" → `/coach?generate=…` | `functions/src/chat/tools.ts`, `src/components/chat/ChatMessageList.tsx`, `app/(tabs)/coach.tsx` | 4 |
 
+| Apple Health (carreras) | `HealthKitWorkoutLike`, `ImportedWorkout`, `mapHealthKitWorkout`, `mergeHealthKitSamples` (puros, compartidos); `healthImportSince`, `planHealthImport`, `duplicateMessage`; `importWorkoutsFromHealthKit`, `importHealthWorkouts`, `linkHealthWorkout`, `saveHealthWorkout`; `syncHealthWorkouts`, `useHealthWorkoutSync` | `functions/src/shared/workouts/healthkit.ts`, `src/lib/healthWorkouts.ts`, `src/services/healthKitService*.ts`, `src/services/healthWorkoutService.ts`, `src/hooks/useHealthWorkoutSync.ts` | 5 |
+
 ### Firestore
 
 | Ruta | Quién escribe | Fase |
 |---|---|---|
-| `users/{uid}` (+ `dayStructure`, `location`, `timeZone`) | Dueño | 1–2 |
+| `users/{uid}` (+ `dayStructure`, `location`, `timeZone`, `healthWorkoutsImportedAt`) | Dueño | 1–2, 5 |
 | `users/{uid}/dailyLogs/{fecha}` (+ `meals[].slot`, `adviceSlot`, `adviceProposal`) | Dueño | 1 |
 | `users/{uid}/usage/{YYYY-MM-DD}` y `{YYYY-MM}` | Solo servidor (el dueño lee) | 0 |
 | `users/{uid}/coach/memory` (los hechos van en el mapa `facts`, con la clave como nombre de campo: `facts.food.pan_cuadrado` hay que escribirlo con `FieldPath`) | Dueño y servidor | 2 |
@@ -347,6 +349,26 @@ Una entrada por PR o por fase terminada. Lo importante son las **desviaciones de
 - **Notas para la fase 3:**
   - El chat no debe mostrar el aviso de ubicación ni llamar a `refreshAutoLocation` mientras `LOCATION_ENABLED` sea `false`. Usa la misma constante para que activarla sea un solo cambio.
   - Sin ubicación, el modelo sugiere categorías genéricas de tienda (ya lo dice `PIVE_CORE`).
+
+### 2026-12-22 · Fase 5 · Apple Health (código, sin probar en iPhone) · PR [#24](https://github.com/betofc11/pive/pull/24)
+- **Decisión:** no hay build nativa de iOS (ni `eas.json`, ni `ios/`, ni proyecto en Expo). Se implementó igual, para probarla cuando exista. En la PWA no cambia nada.
+- **Qué se hizo:**
+  - Permisos de lectura de entrenamientos y distancia, y el texto de `healthSharePermission`.
+  - "Importar actividad" en la sección Apple Health del perfil: la primera vez trae 30 días. Después se importa sola al abrir la app o volver a ella (como mucho cada 15 min).
+  - Las carreras salen en el historial como "Actividad Importada", y en `getTraining` como "de Apple Health", sin contar como día del plan.
+  - Se corrieron lint, los dos `tsc`, `npm test` (586), los tests de emulador (60), `npm run build` y el bundle de iOS (`expo export --platform ios`). **No se probó con HealthKit real ni se vio la UI.**
+- **Desviaciones del plan (y por qué):**
+  - **Dos lecturas de `react-native-health` 1.19:** `getSamples` trae todos los entrenos pero no la duración sin pausas; `getAnchoredWorkouts` la trae, pero descarta los que no tienen metadata. Se unen por UUID. Las distancias llegan en millas.
+  - **`mapHealthKitWorkout` devuelve `ImportedWorkout`** (sin `userId`): `shared/` no puede importar `CompletedWorkout` de la app. `planHealthImport` agrega el `userId`.
+  - **Duplicado con una carrera manual: mismo día, sin mirar la hora.** El plan pedía ±30 min, pero la hora de una manual no es real (la de registro, o mediodía). Se compara la distancia (±10 %) o, si falta, el tiempo.
+  - **También se pregunta por las sesiones de la rutina** (`source: 'app'`) con una carrera hecha a la misma hora: correr con el reloj y marcar [Hecho] es lo más común.
+  - **"Es la misma"** guarda el `externalId` en la entrada que ya existía, para no volver a preguntar. "Son dos" la importa aparte.
+  - **La misma carrera escrita por dos apps** (Garmin y Strava) entra una sola vez: se detecta porque las horas se pisan.
+  - **Cada importación mira 7 días antes de la última** (máximo 90 en total), porque un reloj puede sincronizar tarde.
+  - **La importación automática empieza después de la primera manual,** para no mostrar el permiso de Salud sin que el usuario lo pida.
+  - **Solo carreras,** sin caminatas ni frecuencia cardíaca (eran opcionales). Todas entran como `easy`.
+- **Deploy:** Functions (cambia `getTraining`) y luego el merge. No hay reglas ni índices.
+- **Para cerrar la fase:** la lista de "Qué probar en el iPhone" de `fase-5-apple-health.md`.
 
 ### 2026-12-20 · Fase 4 · Formulario del generador por gimnasio y carrera · PR [#23](https://github.com/betofc11/pive/pull/23)
 - **Qué pasó (primera prueba en el iPhone):** el formulario mezclaba cosas distintas. "Fuerza", "10k" e "Híbrido" estaban en la misma fila, como si fueran excluyentes; "Nivel" obligaba a juzgarse; y un solo "Minutos por sesión" no sirve para las dos cosas (2 horas de gimnasio es normal, 2 horas corriendo es casi un maratón).
